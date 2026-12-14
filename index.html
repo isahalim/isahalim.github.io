@@ -1,305 +1,121 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
-
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-    <meta name="theme-color" content="#121212">
-    <meta name="theme-color" content="#121212" media="(prefers-color-scheme: dark)">
-    <meta name="theme-color" content="#121212" media="(prefers-color-scheme: light)">
-    <title>S. Halim — Portfolio</title>
-    <link rel="icon" type="image/png" href="portfolio_icon.png?v=2">
-    <link rel="apple-touch-icon" href="portfolio_icon.png?v=2">
-    <link rel="stylesheet" href="styles.css">
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-    <script>
-        (function () {
-            const savedTheme = localStorage.getItem('theme');
-            const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-            const isDark = savedTheme ? (savedTheme === 'dark') : prefersDark;
-
-            if (isDark) {
-                document.documentElement.classList.add('dark-mode');
-            }
-
-            const bgColor = isDark ? '#121212' : '#F5EBE0';
-            document.documentElement.style.backgroundColor = bgColor;
-
-            // Lock all theme-color meta tags to dark — prevents Safari browser chrome flash
-            document.querySelectorAll('meta[name="theme-color"]').forEach(function (m) {
-                m.setAttribute('content', '#121212');
-            });
-        })();
-    </script>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#000000">
+  <meta name="description" content="Suzan Halim’s portfolio of machine learning research, embodied AI and software engineering at NSF AI-EDGE, the University of Washington and OmniDynamics.">
+  <title>Suzan Halim — Portfolio</title>
+  <link rel="icon" href="assets/mark.svg" type="image/svg+xml">
+  <link rel="preload" as="font" type="font/woff2" crossorigin href="assets/fonts/Camaufalge.woff2">
+  <script>
+    // The loading image and live scene must agree before the first paint.
+    const options = new URLSearchParams(location.search);
+    document.documentElement.dataset.terrain = options.get('terrain') === 'photo' ? 'photo' : 'blender';
+    document.documentElement.dataset.mist = options.get('mist') === 'high' ? 'high' : 'low';
+  </script>
+  <link rel="stylesheet" href="styles.css?v=24">
+  <script type="module" src="script.js?v=24"></script>
 </head>
-
 <body>
+  <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+    <symbol id="external" viewBox="0 0 24 24"><path d="M5 19 19 5M6 5h13v13"/></symbol>
+    <symbol id="cross" viewBox="0 0 24 24"><path d="m5 5 14 14M19 5 5 19"/></symbol>
+    <symbol id="github" viewBox="0 0 24 24">
+      <path fill="currentColor" stroke="none" d="M12 .5a11.8 11.8 0 0 0-3.73 23c.59.1.81-.25.81-.57v-2.2c-3.3.72-4-1.4-4-1.4-.54-1.37-1.32-1.73-1.32-1.73-1.08-.74.08-.73.08-.73 1.19.08 1.82 1.22 1.82 1.22 1.05 1.82 2.77 1.3 3.45 1 .1-.77.41-1.3.75-1.6-2.62-.3-5.38-1.31-5.38-5.83 0-1.29.46-2.35 1.22-3.18-.12-.3-.53-1.5.12-3.14 0 0 1-.32 3.25 1.21a11.32 11.32 0 0 1 5.92 0c2.25-1.53 3.24-1.21 3.24-1.21.65 1.64.24 2.84.12 3.14.76.83 1.22 1.89 1.22 3.18 0 4.53-2.76 5.53-5.39 5.82.43.37.81 1.09.81 2.2v3.25c0 .32.21.68.82.57A11.8 11.8 0 0 0 12 .5"/>
+    </symbol>
+  </svg>
 
+  <main id="timeline">
+    <div class="stage">
+      <canvas id="landscape" aria-hidden="true"></canvas>
+      <div class="canopy" aria-hidden="true"><canvas id="tree"></canvas></div>
+      <a class="sculpture" id="object-link" href="https://www.linkedin.com/in/isahalim/" aria-label="View Suzan Halim on LinkedIn" target="_blank" rel="noopener">
+        <img id="still" alt="" src="assets/stills/0.webp?v=22">
+        <canvas id="object" aria-hidden="true"></canvas>
+      </a>
+      <div class="story" aria-live="polite" aria-atomic="true">
+        <canvas id="carving" aria-hidden="true"></canvas>
+        <article id="about-me" data-url="https://www.linkedin.com/in/isahalim/" data-link-label="View Suzan Halim on LinkedIn">
+          <p class="date">Now</p>
+          <h1>Suzan Halim</h1>
+          <p class="role">Simulator. Builder. Validator.</p>
+        </article>
+        <article id="ai-edge" data-url="https://neurips.cc/virtual/2026/loc/atlanta/165836" data-link-label="View research at NeurIPS" hidden>
+          <p class="date">2026</p>
+          <h2>NSF AI-EDGE<br>Institute</h2>
+          <p class="role">Machine Learning Engineer</p>
+        </article>
+        <article id="uw" data-url="https://www.cs.washington.edu/" data-link-label="Visit the Paul G. Allen School" hidden>
+          <p class="date">2023 - 2026</p>
+          <h2>University of<br>Washington</h2>
+          <p class="role">B.S. in Computer Science</p>
+        </article>
+        <article id="ai" data-url="https://omnidynamics.dev/" data-link-label="Visit OmniDynamics" hidden>
+          <p class="date">2025 - 2026</p>
+          <h2>OmniDynamics</h2>
+          <p class="role">AI Engineer</p>
+        </article>
+        <article id="software" data-url="https://omnidynamics.dev/" data-link-label="Visit OmniDynamics" hidden>
+          <p class="date">2024 - 2025</p>
+          <h2>OmniDynamics</h2>
+          <p class="role">Software Engineer</p>
+        </article>
+      </div>
 
-    <header class="header">
-        <ul class="nav-links">
-            <li>
-                <a href="#about-me" class="nav-btn" id="nav-home">
-                    <span class="btn-content">Home</span>
-                </a>
-            </li>
-
-            <li>
-                <a href="#projects" class="nav-btn" id="nav-projects">
-                    <span class="btn-content">Projects</span>
-                </a>
-            </li>
-
-            <li style="display: flex; align-items: center; margin-left: auto;">
-                <button id="theme-toggle" class="nav-btn"
-                    style="cursor: pointer; min-width: 0; width: 45px; height: 45px; padding: 0; border-radius: 50%; display: flex; align-items: center; justify-content: center; position: relative;">
-                    <i class="fas fa-sun" id="theme-icon-sun"
-                        style="font-size: 1.2rem; z-index: 10; color: var(--primary-color); position: absolute; transition: transform 0.3s ease, opacity 0.3s ease; opacity: 1; transform: rotate(0deg);"></i>
-                    <i class="fas fa-moon" id="theme-icon-moon"
-                        style="font-size: 1.2rem; z-index: 10; color: var(--primary-color); position: absolute; transition: transform 0.3s ease, opacity 0.3s ease; opacity: 0; transform: rotate(-90deg);"></i>
-                </button>
-            </li>
-        </ul>
-    </header>
-
-    <div class="page-content">
-        <aside class="sidebar reveal-hidden">
-            <div class="sidebar-content">
-                <div class="profile-photo">
-                    <img src="githubPage_image.jpeg" alt="Profile Photo">
-                </div>
-                <h1 class="name"><a href="#about-me" id="nav-about-me" style="text-decoration: none; color: inherit;">S.
-                        Halim</a></h1>
-                <p class="introduction">
-                    <span class="student-role">Undergraduate Student</span><br>
-                    <span class="student-dept">Paul G. Allen School of Computer Science & Engineering,<br>
-                        University of Washington</span><br>
-                    <span class="student-email"><i class="fas fa-envelope"></i> smh74 [at] cs (dot) washington (dot)
-                        edu</span>
-                </p>
-                <div class="social-links">
-                    <a href="https://www.linkedin.com/in/isahalim/" class="social-btn" target="_blank">
-                        <span class="btn-content"><i class="fab fa-linkedin"></i> LinkedIn</span>
-                    </a>
-                    <a href="https://github.com/isahalim" class="social-btn" target="_blank">
-                        <span class="btn-content"><i class="fab fa-github"></i> GitHub</span>
-                    </a>
-                </div>
-            </div>
-            <div class="sidebar-glass" id="sidebar-glass"></div>
-        </aside>
-
-        <main class="main-content">
-            <section id="about-me" class="about-me-section reveal-hidden">
-                <h2>About Me</h2>
-                <p>Hello World! I am an undergraduate student in Computer Science at the University of Washington.
-                    I am interested in harnessing Machine Learning Systems and Multimodal Foundational Models to
-                    address frontier AI
-                    challenges.
-
-                    My past work explores the intersection of Embodied AI, Vision-Language-Action systems, and
-                    Explainable AI (XAI).
-                </p>
-                <br>
-                <p>Check out my recent projects below!
-                </p>
-            </section>
-
-
-
-            <div class="gif-container">
-                <img src="quadruped_ink.gif" alt="Quadruped" class="ghost-gif gif-awake">
-                <img src="quadruped_ink.gif" alt="Quadruped" class="ghost-gif gif-sleep">
-            </div>
-        </main>
     </div>
-    <div class="projects-container">
-        <section id="projects" class="projects-section">
-            <h2 class="reveal-hidden">Projects</h2>
+    <div class="stops" aria-hidden="true"><div></div><div></div><div></div><div></div><div></div></div>
+  </main>
 
-            <div class="project-card reveal-hidden">
-                <img src="loco_iso.gif" alt="Embodied XAI Is All You Need" class="project-img">
-                <div class="project-info">
-                    <h3><a href="https://isahalim.github.io/Embodied-XAI-Is-All-You-Need" target="_blank"
-                            style="text-decoration: none; color: inherit;">Embodied XAI Is All You Need</a></h3>
-                    <p>Evaluating semantic bias in Embodied AI Agents.
-                        Integrated open-source VLM Qwen2.5-VL-3B-Instruct as a planner
-                        over a PPO (actor-critic) walker. XAI methods revealed a behavioral link:
-                        mood-loaded prompts nudge physical behavior.
-                    </p>
-                    <a href="https://github.com/isahalim/Embodied-XAI-Is-All-You-Need" target="_blank"
-                        class="repo-link-container">
-                        <span class="repo-text">See Repository</span>
-                        <i class="fas fa-arrow-right repo-arrow"></i>
-                    </a>
-                </div>
-            </div>
-
-            <div class="cycling-gifs-container reveal-hidden"
-                style="margin-bottom: 2rem; display: flex; flex-direction: column; align-items: center; text-align: center; padding: 1rem;">
-                <div id="gif-toggle-container">
-                    <div id="gif-inner-wrapper"
-                        style="position: relative; width: 100%; height: 100%; overflow: hidden; border-radius: 8px; z-index: 1;">
-
-                        <img id="combo-gif-saliency" src="friendly_combo_saliency.gif" alt="Friendly Combo Saliency"
-                            style="display: block; width: 100%; height: auto; position: relative; z-index: 1; user-select: none; -webkit-user-drag: none;">
-
-                        <img id="combo-gif-plain" src="friendly_combo_plain.gif" alt="Friendly Combo Plain"
-                            style="position: absolute; top: 0; left: 0; width: 100%; height: 100%; object-fit: cover; z-index: 2; clip-path: inset(0 50% 0 0); -webkit-clip-path: inset(0 50% 0 0); user-select: none; -webkit-user-drag: none;">
-
-                        <div id="slider-divider"
-                            style="position: absolute; top: 0; left: 50%; bottom: 0; width: 2px; background: white; transform: translateX(-50%); pointer-events: none; z-index: 11;">
-                        </div>
-
-                        <div
-                            style="position: absolute; top: 12px; left: 12px; background: rgba(0,0,0,0.4); color: white; padding: 4px 10px; border-radius: 4px; font-size: 0.75rem; font-weight: 400; z-index: 10; pointer-events: none; backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px);">
-                            Black Box</div>
-                        <div
-                            style="position: absolute; top: 12px; right: 12px; background: rgba(0,0,0,0.4); color: white; padding: 4px 10px; border-radius: 4px; font-size: 0.75rem; font-weight: 400; z-index: 10; pointer-events: none; backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px);">
-                            Interpretable</div>
-
-                        <div id="slider-handle"
-                            style="position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); width: 32px; height: 32px; background: white; border-radius: 50%; display: flex; align-items: center; justify-content: center; box-shadow: 0 2px 6px rgba(0,0,0,0.3); pointer-events: none; z-index: 12;">
-                            <i class="fas fa-arrows-alt-h" style="color: #333; font-size: 0.85rem;"></i>
-                        </div>
-
-                        <div id="gif-ripple" style="z-index: 21;"></div>
-                    </div>
-                </div>
-                <p id="combo-caption" style="margin-top: 0.5rem; font-style: italic; opacity: 0.8;">
-                    Embodied AI Agent instructed: go to the <span id="combo-keyword"
-                        style="color: #3B82F6; font-weight: 600;">friendly</span> one
-                </p>
-                <p style="margin-top: 0.25rem; font-size: 0.8rem; opacity: 0.5;">click to change prompt • drag to
-                    compare</p>
-            </div>
-
-            <div class="project-card reveal-hidden">
-                <img src="extractEval.png" alt="Feature Extraction Architecture Evaluation" class="project-img">
-                <div class="project-info">
-                    <h3><a href="https://github.com/isahalim/Feature-Extraction-Architecture-Evaluation-for-Metastatic-Tissue"
-                            target="_blank" style="text-decoration: none; color: inherit;">Feature Extraction
-                            Architecture Evaluation for Metastatic Tissue</a></h3>
-                    <p>This project focuses on the binary classification of histopathology scans to detect metastatic
-                        vs. non-metastatic tissue. It evaluates multiple state-of-the-art convolutional neural network
-                        (CNN) architectures acting as feature extractors paired with a trainable multi-layer perceptron
-                        (MLP) classification head. This project utilizes the PatchCamelyon (PCam) dataset.</p>
-                    <a href="https://github.com/isahalim/Feature-Extraction-Architecture-Evaluation-for-Metastatic-Tissue"
-                        target="_blank" class="repo-link-container">
-                        <span class="repo-text">See Repository</span>
-                        <i class="fas fa-arrow-right repo-arrow"></i>
-                    </a>
-                </div>
-            </div>
-
-            <div class="project-card reveal-hidden">
-                <img src="database.svg" alt="Vaccine Reservation System" class="project-img">
-                <div class="project-info">
-                    <h3><a href="https://github.com/isahalim/Vaccine-Reservation-System" target="_blank"
-                            style="text-decoration: none; color: inherit;">Vaccine Reservation System</a></h3>
-                    <p>A Java application for managing vaccine scheduling. It securely connects to a local SQLite or a
-                        remote Amazon Aurora database to keep track of patients, caregivers, and vaccine appointments.
-                    </p>
-                    <a href="https://github.com/isahalim/Vaccine-Reservation-System" target="_blank"
-                        class="repo-link-container">
-                        <span class="repo-text">See Repository</span>
-                        <i class="fas fa-arrow-right repo-arrow"></i>
-                    </a>
-                </div>
-            </div>
-
-            <div class="project-card reveal-hidden">
-                <img src="campusMaps.png" alt="Campus Shortest Path Finder" class="project-img">
-                <div class="project-info">
-                    <h3><a href="https://github.com/isahalim/Campus-Shortest-Path-Finder" target="_blank"
-                            style="text-decoration: none; color: inherit;">Campus Shortest Path Finder</a></h3>
-                    <p>A full-stack web application built with React and Node.js that allows users to find the shortest
-                        walking path between buildings on campus using Dijkstra's algorithm and an interactive map
-                        interface.</p>
-                    <a href="https://github.com/isahalim/Campus-Shortest-Path-Finder" target="_blank"
-                        class="repo-link-container">
-                        <span class="repo-text">See Repository</span>
-                        <i class="fas fa-arrow-right repo-arrow"></i>
-                    </a>
-                </div>
-            </div>
-
-            <div class="project-card reveal-hidden">
-                <img src="visualSound.gif" alt="Interactive 3D Audio Visualization Tool" class="project-img">
-                <div class="project-info">
-                    <h3><a href="https://github.com/isahalim/Interactive-3D-Audio-Visualization-Tool" target="_blank"
-                            style="text-decoration: none; color: inherit;">Interactive 3D Audio Visualization Tool</a>
-                    </h3>
-                    <p>A real-time 3D visualization built in JavaScript that responds dynamically to live microphone
-                        input using the p5.js library, extracting frequency bands to map onto geometric elements.</p>
-                    <a href="https://github.com/isahalim/Interactive-3D-Audio-Visualization-Tool" target="_blank"
-                        class="repo-link-container">
-                        <span class="repo-text">See Repository</span>
-                        <i class="fas fa-arrow-right repo-arrow"></i>
-                    </a>
-                </div>
-            </div>
-        </section>
-
-        <section id="skills" class="skills-section reveal-hidden glass-card">
-            <h2>Skills</h2>
-            <div class="skills-container">
-                <div class="skills-category">
-                    <h3>Languages</h3>
-                    <div class="skills-list">
-                        <span class="skill-tag">Python</span>
-                        <span class="skill-tag">Java</span>
-                        <span class="skill-tag">C</span>
-                        <span class="skill-tag">SQL</span>
-                        <span class="skill-tag">JavaScript</span>
-                        <span class="skill-tag">TypeScript</span>
-                    </div>
-                </div>
-                <div class="skills-category">
-                    <h3>Frameworks & Libraries</h3>
-                    <div class="skills-list">
-                        <span class="skill-tag">PyTorch</span>
-                        <span class="skill-tag">NumPy</span>
-                        <span class="skill-tag">Scikit-learn</span>
-                        <span class="skill-tag">Matplotlib</span>
-                        <span class="skill-tag">MuJoCo</span>
-                        <span class="skill-tag">React</span>
-                        <span class="skill-tag">REST APIs</span>
-                        <span class="skill-tag">Node.js</span>
-                    </div>
-                </div>
-                <div class="skills-category">
-                    <h3>Tools & Technologies</h3>
-                    <div class="skills-list">
-                        <span class="skill-tag">Bash</span>
-                        <span class="skill-tag">Linux</span>
-                        <span class="skill-tag">GitHub</span>
-                        <span class="skill-tag">Hugging Face</span>
-                        <span class="skill-tag">Claude Code</span>
-                        <span class="skill-tag">Colab</span>
-                        <span class="skill-tag">SQLite</span>
-                    </div>
-                </div>
-            </div>
-        </section>
-
-        <section id="interests" class="interests-section reveal-hidden glass-card">
-            <h2>Interests</h2>
-            <div class="skills-list">
-                <span class="skill-tag">Embodied AI</span>
-                <span class="skill-tag">Machine Learning</span>
-                <span class="skill-tag">Computer Vision</span>
-                <span class="skill-tag">Reinforcement Learning</span>
-                <span class="skill-tag">Explainable AI</span>
-                <span class="skill-tag">Intelligent Control</span>
-                <span class="skill-tag">Natural Language Processing</span>
-                <span class="skill-tag">Systems Programming</span>
-                <span class="skill-tag">Computational Biology</span>
-                <span class="skill-tag">Deep Learning</span>
-            </div>
-        </section>
+  <dialog id="projects" aria-labelledby="project-title">
+    <div class="sheet">
+      <div class="sheet-header">
+        <h2 id="project-title">Projects</h2>
+        <a class="repository" href="https://github.com/isahalim" aria-label="Suzan Halim on GitHub" target="_blank" rel="noopener"><svg aria-hidden="true"><use href="#github"/></svg></a>
+        <form method="dialog"><button autofocus class="circle" aria-label="Close projects"><svg aria-hidden="true"><use href="#cross"/></svg></button></form>
+      </div>
+      <details open name="gallery">
+        <summary>Embodied XAI Is All You Need</summary>
+        <p>Does a robot move differently when you change one word in a prompt? I paired a vision-language planner with a simulated walker and traced which parts of the scene influenced its decisions.</p>
+        <figure>
+          <div class="comparison">
+            <img loading="lazy" src="friendly_combo_saliency.gif" alt="Saliency overlay showing the model’s focus">
+            <img loading="lazy" src="friendly_combo_plain.gif" alt="The same simulated walk without the overlay">
+            <input type="range" value="50" aria-label="Compare original and saliency views">
+          </div>
+          <figcaption>Go to the <button id="prompt">friendly</button> one. <span>Drag to compare</span></figcaption>
+        </figure>
+        <div class="links"><a href="https://isahalim.github.io/Embodied-XAI-Is-All-You-Need/" target="_blank" rel="noopener">Research page<svg aria-hidden="true"><use href="#external"/></svg></a><a href="https://github.com/isahalim/Embodied-XAI-Is-All-You-Need" target="_blank" rel="noopener">Code<svg aria-hidden="true"><use href="#external"/></svg></a></div>
+      </details>
+      <details name="gallery">
+        <summary>Metastatic tissue detection</summary>
+        <p>I compared convolutional networks as feature extractors for identifying metastatic tissue in PatchCamelyon scans.</p>
+        <img loading="lazy" src="extractEval.png" alt="Feature extraction architecture evaluation">
+        <div class="links"><a href="https://github.com/isahalim/Feature-Extraction-Architecture-Evaluation-for-Metastatic-Tissue" target="_blank" rel="noopener">View repository<svg aria-hidden="true"><use href="#external"/></svg></a></div>
+      </details>
+      <details name="gallery">
+        <summary>Vaccine reservation system</summary>
+        <p>A Java scheduling system for patients, caregivers and appointments, with support for SQLite and Amazon Aurora.</p>
+        <div class="links"><a href="https://github.com/isahalim/Vaccine-Reservation-System" target="_blank" rel="noopener">View repository<svg aria-hidden="true"><use href="#external"/></svg></a></div>
+      </details>
+      <details name="gallery">
+        <summary>Campus shortest path finder</summary>
+        <p>I used Dijkstra’s algorithm to find walking routes between campus buildings and mapped them with React and Node.js.</p>
+        <img loading="lazy" src="campusMaps.png" alt="Campus route map">
+        <div class="links"><a href="https://github.com/isahalim/Campus-Shortest-Path-Finder" target="_blank" rel="noopener">View repository<svg aria-hidden="true"><use href="#external"/></svg></a></div>
+      </details>
+      <details name="gallery">
+        <summary>Interactive 3D audio visualizer</summary>
+        <p>A p5.js experiment that turns frequency bands from a live microphone into moving 3D geometry.</p>
+        <img loading="lazy" src="visualSound.gif" alt="Geometric forms changing with sound">
+        <div class="links"><a href="https://github.com/isahalim/Interactive-3D-Audio-Visualization-Tool" target="_blank" rel="noopener">View repository<svg aria-hidden="true"><use href="#external"/></svg></a></div>
+      </details>
+      <details>
+        <summary>Skills &amp; interests</summary>
+        <p>I work on machine learning systems and multimodal models, with a focus on embodied AI, vision-language-action systems and explainability. My interests include computer vision, reinforcement learning, intelligent control, language processing, systems programming and computational biology.</p>
+        <p>Python, Java, C, SQL, JavaScript, TypeScript, PyTorch, NumPy, scikit-learn, Matplotlib, MuJoCo, React, REST APIs, Node.js, Bash, Linux, GitHub, Hugging Face, Claude Code, Colab and SQLite.</p>
+      </details>
     </div>
-    <script src="script.js"></script>
+  </dialog>
 </body>
-
 </html>

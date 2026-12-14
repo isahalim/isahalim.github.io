@@ -1,0 +1,4 @@
+- [Dark Tesseract](https://sketchfab.com/3d-models/dark-tesseract-335e73e51ed44abc9c29121e3172ad49) by Chaitanya Krishnan, [Sketchfab Standard](https://sketchfab.com/licenses), supplied as OmniDynamics' baked ChronoVoxel mesh. This model is separate from the source code license.
+- Globe coastline mask made with [Natural Earth](https://github.com/nvkelso/natural-earth-vector/blob/master/geojson/ne_110m_land.geojson) 1:110m land polygons (public domain).
+- Wave deformation adapted from OmniDynamics' VGPU glass-fractal shader, hero-fractal-face-instance.wgsl. See [license](../../vendor/OmniDynamics-glass-LICENSE.txt).
+- [Safe Sand](https://github.com/av/safe-sand) inspired the variation in grain size, mineral tones, friction and quartz glints. The mesh emitters and 3D particle shaders here are custom.
