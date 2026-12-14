@@ -14,8 +14,8 @@
     document.documentElement.dataset.terrain = options.get('terrain') === 'photo' ? 'photo' : 'blender';
     document.documentElement.dataset.mist = options.get('mist') === 'high' ? 'high' : 'low';
   </script>
-  <link rel="stylesheet" href="styles.css?v=24">
-  <script type="module" src="script.js?v=24"></script>
+  <link rel="stylesheet" href="styles.css?v=31">
+  <script type="module" src="script.js?v=34"></script>
 </head>
 <body>
   <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
@@ -31,7 +31,7 @@
       <canvas id="landscape" aria-hidden="true"></canvas>
       <div class="canopy" aria-hidden="true"><canvas id="tree"></canvas></div>
       <a class="sculpture" id="object-link" href="https://www.linkedin.com/in/isahalim/" aria-label="View Suzan Halim on LinkedIn" target="_blank" rel="noopener">
-        <img id="still" alt="" src="assets/stills/0.webp?v=22">
+        <img id="still" alt="" src="assets/stills/0.webp?v=25">
         <canvas id="object" aria-hidden="true"></canvas>
       </a>
       <div class="story" aria-live="polite" aria-atomic="true">
@@ -39,17 +39,13 @@
         <article id="about-me" data-url="https://www.linkedin.com/in/isahalim/" data-link-label="View Suzan Halim on LinkedIn">
           <p class="date">Now</p>
           <h1>Suzan Halim</h1>
-          <p class="role">Simulator. Builder. Validator.</p>
+          <p class="role">Forward Deployed Engineer</p>
+          <p class="words">Simulator. Builder. Validator.</p>
         </article>
         <article id="ai-edge" data-url="https://neurips.cc/virtual/2026/loc/atlanta/165836" data-link-label="View research at NeurIPS" hidden>
           <p class="date">2026</p>
           <h2>NSF AI-EDGE<br>Institute</h2>
           <p class="role">Machine Learning Engineer</p>
-        </article>
-        <article id="uw" data-url="https://www.cs.washington.edu/" data-link-label="Visit the Paul G. Allen School" hidden>
-          <p class="date">2023 - 2026</p>
-          <h2>University of<br>Washington</h2>
-          <p class="role">B.S. in Computer Science</p>
         </article>
         <article id="ai" data-url="https://omnidynamics.dev/" data-link-label="Visit OmniDynamics" hidden>
           <p class="date">2025 - 2026</p>
@@ -63,8 +59,15 @@
         </article>
       </div>
 
+      <a id="scholar" href="https://scholar.google.com/citations?user=MKrO6h0AAAAJ"
+         target="_blank" rel="noopener noreferrer" aria-label="Open Suzan Halim’s Google Scholar profile in a new tab" aria-describedby="uw"></a>
+      <div id="uw">
+        <span>2023 – 2026</span>
+        <strong>University of Washington</strong>
+        <span>B.S. in Computer Science</span>
+      </div>
     </div>
-    <div class="stops" aria-hidden="true"><div></div><div></div><div></div><div></div><div></div></div>
+    <div class="stops" aria-hidden="true"><div></div><div></div><div></div><div></div></div>
   </main>
 
   <dialog id="projects" aria-labelledby="project-title">

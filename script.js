@@ -2,6 +2,11 @@ const $ = selector => document.querySelector(selector);
 const entries = [...document.querySelectorAll('.story article')];
 const stops = [...document.querySelectorAll('.stops div')];
 const last = entries.length - 1;
+const loopEnd = entries.length;
+const cycle = index => index % loopEnd;
+const unit = n => Math.min(1,Math.max(0,n));
+const dwell = 10;
+let paused = false;
 const gallery = $('#projects');
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 const clamp = value => Math.max(0, Math.min(last, value));
@@ -20,13 +25,15 @@ function select(index) {
   entry.hidden = false;
   $('#object-link').href = entry.dataset.url;
   $('#object-link').ariaLabel = entry.dataset.linkLabel;
-  if (!$('#still').hidden) $('#still').src = 'assets/stills/' + index + '.webp?v=22';
+  if (!$('#still').hidden) $('#still').src = 'assets/stills/' + index + '.webp?v=25';
 }
 
 // Commit one stop per gesture, and animate only the scene. Native smooth
 // scrolling and CSS snapping otherwise compete with the morph mid-turn.
-function moveTo(index, instant = false) {
-  const next = clamp(index);
+function moveTo(index, instant = false, wrap = false) {
+  // Only autoplay uses a virtual stop past the tesseract. It has the
+  // portrait's geometry and scroll offset, and allows one continuous turn.
+  const next = wrap ? loopEnd : clamp(index);
   if (next !== target && !instant) {
     windDirection = Math.sign(target-next);
     if ((next-progress)*(target-progress) < 0) speed = 0;
@@ -36,11 +43,12 @@ function moveTo(index, instant = false) {
     speed = 0;
     progress = target;
   }
-  window.scrollTo({ top: stops[target].offsetTop, behavior: 'instant' });
+  window.scrollTo({ top: stops[cycle(target)].offsetTop, behavior: 'instant' });
   requestFrame();
 }
 function step(delta) {
   // A reversal cancels any queued stops beyond the visible sculpture.
+  if (target===loopEnd && delta>0) return;
   if ((target-progress)*delta < 0) {
     moveTo(delta > 0 ? Math.ceil(progress) : Math.floor(progress));
   } else moveTo(target + delta);
@@ -49,9 +57,11 @@ function step(delta) {
 window.addEventListener('keydown', event => {
   if (gallery.open || event.altKey || event.ctrlKey || event.metaKey) return;
   switch(event.key) {
+    case 'p': case 'P': paused=!paused; break;
+    case ' ': if(event.target.closest('button')) return;
+      step(event.shiftKey ? -1 : 1); break;
     case 'ArrowRight': case 'ArrowDown': case 'PageDown': step(1); break;
     case 'ArrowLeft': case 'ArrowUp': case 'PageUp': step(-1); break;
-    case ' ': step(event.shiftKey ? -1 : 1); break;
     case 'Home': moveTo(0); break;
     case 'End': moveTo(last); break;
     default: return;
@@ -120,7 +130,7 @@ window.addEventListener('touchcancel', endSwipe);
 // move the document independently of the gesture handlers.
 function readScroll() {
   if (gallery.open) return;
-  const offset = scrollY - stops[target].offsetTop;
+  const offset = scrollY - stops[cycle(target)].offsetTop;
   if (Math.abs(offset) < 2) return;
   const stride = stops[1].offsetTop;
   const index = Math.abs(offset) >= stride ? Math.round(scrollY/stride)
@@ -146,15 +156,15 @@ function requestFrame() {
 // clearing it across reversals and skipped stages, then write where we land.
 let inscription = null;
 function inscriptionFrame(t, p, instant) {
-  const index = Math.round(p);
+  const index = cycle(Math.round(p));
   if (instant || !inscription) {
-    inscription = { index, start: t, written: instant ? 1 : 0, clearing: null,
+    inscription = { index, start: t, written: instant ? 1 : 0, wear:0, clearing: null,
       direction:windDirection, left:0, right:0, trail:0 };
   }
   const state = inscription;
   // The incoming text may begin while the sculpture is still settling.
   // Only start another gust when we actually leave that destination.
-  if (state.clearing === null && target !== state.index && Math.abs(p-state.index) > .055) {
+  if (state.clearing === null && cycle(target) !== state.index && Math.abs(p-state.index) > .055) {
     state.clearing = t;
     state.direction = windDirection;
   }
@@ -169,13 +179,14 @@ function inscriptionFrame(t, p, instant) {
     const gust = Math.min(1,(t-state.clearing)/.86);
     if (state.direction < 0) state.left = Math.max(state.left,gust);
     else state.right = Math.max(state.right,gust);
-    if (gust < 1 || Math.abs(index-p) > .13 || index !== target) return { ...state, gust };
+    if (gust < 1 || Math.abs(Math.round(p)-p) > .13 || index !== cycle(target)) return { ...state, gust };
     state.start = t;
     state.index = index;
     state.clearing = null;
     state.left = state.right = state.trail = 0;
-    state.written = 0;
+    state.written = state.wear = 0;
   }
+  state.wear = instant || paused ? 0 : unit((t-state.start-6.7)/(dwell-6.7));
   state.written = Math.max(state.written, Math.min(1,(t-state.start)/4.1));
   return { ...state, gust: 0 };
 }
@@ -207,13 +218,30 @@ function draw(now) {
   } else {
     progress += Math.sign(distance)*speed*dt;
   }
-  const index = Math.round(progress);
+  if (progress===loopEnd) progress=target=0;
+  const index = cycle(Math.round(progress));
   select(index);
+  if (!paused && !reduced.matches && !showingDegree && progress===target && inscription &&
+      inscription.clearing===null && time-inscription.start>=dwell) {
+    moveTo(target+1,false,target===last);
+  }
   const cue = inscriptionFrame(time, progress, reduced.matches);
   breeze += (windDirection-breeze)*blend;
   if (!reduced.matches) drift += dt*breeze;
   cue.breeze = breeze;
   cue.drift = drift;
+  const hovering=Number(overTrunk || focusTrunk);
+  const follow=reduced.matches || !inflation ? 1 : 1-Math.exp(-dt*23);
+  trunkPoint.x+=(trunkTarget.x-trunkPoint.x)*follow;
+  trunkPoint.y+=(trunkTarget.y-trunkPoint.y)*follow;
+  inflation=reduced.matches ? hovering : unit(inflation+dt*(hovering ? 4.4 : -1.75));
+  cue.inflation=inflation*inflation*(3-2*inflation);
+  cue.trunkPoint=trunkPoint;
+  const direction = showingDegree ? 1 : -1;
+  formation = reduced.matches ? Number(showingDegree) :
+    unit(formation + direction*dt/(showingDegree ? 1.12 : 3.25));
+  cue.formation = formation;
+  cue.spring = reduced.matches ? 0 : trunkSpring(time-springStart);
   for (const [canvas, layer] of layers) {
     if (reduced.matches) layer.render(0, index, 0, 0, cue);
     else layer.render(time, progress, x, y, cue);
@@ -229,7 +257,7 @@ function resize() {
   for (const [canvas, layer] of layers) {
     layer.resize(canvas.clientWidth, canvas.clientHeight, Math.min(devicePixelRatio, 2));
   }
-  moveTo(target);
+  moveTo(target,false,target===loopEnd);
 }
 async function mount(canvas, factory) {
   try {
@@ -240,7 +268,7 @@ async function mount(canvas, factory) {
       canvas.classList.remove('live');
       layers.delete(canvas);
       if (canvas.id === 'object') {
-        $('#still').src = 'assets/stills/' + active + '.webp?v=22';
+        $('#still').src = 'assets/stills/' + active + '.webp?v=25';
         $('#still').hidden = false;
       }
     }, { once: true });
@@ -282,8 +310,67 @@ $('#prompt').onclick = event => {
   $('.comparison img + img').src = prompt + '_combo_plain.gif';
 };
 
+// The link opens natively. Start the spring on press so it responds before
+// the browser moves focus to the new tab, including on a long mouse click.
+const trunk=$('#scholar'), degree=$('#uw');
+let overTrunk=false, focusTrunk=false, inflation=0;
+const trunkPoint={x:0,y:0};
+const trunkTarget={x:0,y:0};
+function trackTrunk(e) {
+  trunkTarget.x=e.clientX/innerWidth;
+  trunkTarget.y=1-e.clientY/innerHeight;
+  requestFrame();
+}
+let showingDegree=false, formation=0, fadeTimer, springStart=-Infinity;
+function showEducation() {
+  clearTimeout(fadeTimer);
+  showingDegree=true;
+  degree.classList.add('revealed');
+  fadeTimer=setTimeout(hideEducation,6500);
+  requestFrame();
+}
+function hideEducation() {
+  clearTimeout(fadeTimer);
+  showingDegree=false;
+  degree.classList.remove('revealed');
+  requestFrame();
+}
+function trunkSpring(age) {
+  return age<.47 ? Math.sin(age*34)*Math.exp(-age*8.6) : 0;
+}
+function pressTrunk() {
+  springStart=time;
+  requestFrame();
+}
+trunk.addEventListener('pointerenter',e=>{
+  if(e.pointerType==='touch') return;
+  overTrunk=true;
+  trackTrunk(e);
+  showEducation();
+});
+trunk.addEventListener('pointermove',e=>{ if(overTrunk) trackTrunk(e) });
+trunk.addEventListener('pointerleave',()=>{
+  overTrunk=false;
+  hideEducation();
+});
+trunk.addEventListener('focus',()=>{
+  focusTrunk=trunk.matches(':focus-visible');
+  if(focusTrunk) {
+    const box=trunk.getBoundingClientRect();
+    trackTrunk({clientX:box.x+box.width/2,clientY:box.y+box.height/2});
+    showEducation();
+  }
+});
+trunk.addEventListener('blur',()=>{
+  focusTrunk=false;
+  if(!overTrunk) hideEducation();
+});
+trunk.addEventListener('pointerdown',e=>{ if(e.button===0) pressTrunk() });
+trunk.addEventListener('click',e=>{ if(e.detail===0) pressTrunk() });
+
 function followHash() {
   if (location.hash === '#projects') gallery.showModal();
+  if (location.hash === '#uw') showEducation();
   const initial = entries.findIndex(entry => '#' + entry.id === location.hash);
   if (initial >= 0) moveTo(initial, true);
 }
@@ -292,7 +379,7 @@ followHash();
 readScroll();
 progress = target;
 select(Math.round(progress));
-mount($('#landscape'), async canvas => (await import('./landscape.js?v=24')).createLandscape(canvas));
-mount($('#tree'), async canvas => (await import('./tree.js?v=24')).createTree(canvas));
-mount($('#carving'), async canvas => (await import('./carving.js?v=24')).createCarving(canvas, entries));
-mount($('#object'), async canvas => (await import('./sculptures.js?v=24')).createSculpture(canvas, 'assets/sculpture/portrait.jpg'));
+mount($('#landscape'), async canvas => (await import('./landscape.js?v=25')).createLandscape(canvas));
+mount($('#tree'), async canvas => (await import('./tree.js?v=34')).createTree(canvas, degree));
+mount($('#carving'), async canvas => (await import('./carving.js?v=30')).createCarving(canvas, entries));
+mount($('#object'), async canvas => (await import('./sculptures.js?v=25')).createSculpture(canvas, 'assets/sculpture/portrait.jpg'));

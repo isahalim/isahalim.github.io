@@ -1,4 +1,4 @@
-import { loadProfiles } from './landscape.js?v=24';
+import { loadProfiles } from './landscape.js?v=25';
 
 // Centerlines in each glyph's ink bounds. Each pair is x,y on a 0–9
 // grid. Spaces lift the tool. These control timing only, the actual edges
@@ -49,7 +49,7 @@ function projectDune(canvas, profile, width) {
 
 // Each inscription is a small height field. The transparent relief lets the
 // changing light and grain of the dune show through the cut and its banks.
-function makeRelief({date,lines,role}, width, height, surface) {
+function makeRelief({date,lines,role,words}, width, height, surface) {
   const tile = typeof document==='undefined' ? new OffscreenCanvas(width,height) : document.createElement('canvas');
   tile.width = width;
   tile.height = height;
@@ -145,18 +145,21 @@ function makeRelief({date,lines,role}, width, height, surface) {
     ctx.restore();
   }
   const two = lines.length>1;
-  cutLine(date,54,two?80:115,-.052+random()*.105,103+random()*78,.0,date.length<5 ? .083:.135);
+  cutLine(date,54,two||words?80:115,-.052+random()*.105,103+random()*78,.0,date.length<5 ? .083:.135);
   const start=date.length<5 ? .094 : .145;
-  const span=((two ? .662 : .59)-start)/lines.length;
-  lines.forEach((line,i)=>cutLine(line,two?104:134,(two?200:268)+i*109,
+  const span=((two ? .662 : words ? .445 : .59)-start)/lines.length;
+  lines.forEach((line,i)=>cutLine(line,two?104:134,(two?200:words?221:268)+i*109,
     i?-.032:.016,43+random()*31+i*48,start+i*span,start+(i+1)*span-.008));
-  cutLine(role,59,two?411:386,-.041+random()*.048,66+random()*56,two ? .675 : .604,.993);
+  if(words) {
+    cutLine(role,61,316,-.024,65,.456,.724);
+    cutLine(words,55,411,-.017,91,.734,.993);
+  } else cutLine(role,59,two?411:386,-.041+random()*.048,66+random()*56,two ? .675 : .604,.993);
   ctx.resetTransform();
 
   const pixels = ctx.getImageData(0,0,width,height);
   const mask = pixels.data;
   const length = width*height;
-  const top=(two?98:159)*scale*width, bottom=(two?355:316)*scale*width;
+  const top=(two||words?98:159)*scale*width, bottom=(two?355:words?257:316)*scale*width;
   // Signed distance to the pen path's edge in design units. Two chamfer
   // passes retain tight counters and distinguish thin cuts from broad ones.
   const distance = new Float32Array(length);
@@ -221,7 +224,7 @@ function makeRelief({date,lines,role}, width, height, surface) {
     grains[i]=.65*individual+.35*chip;
   }
   mask.fill(0);
-  const flecks=[], samples=[], release=[], clearAt=[];
+  const flecks=[], samples=[], release=[], clearAt=[], pockets=[];
   const ridge=Float32Array.from({length:width},(_,x)=>{
     const n=x*64/width, i=Math.floor(n);
     return surface.ridges[i]+(n-i)*(surface.ridges[i+1]-surface.ridges[i]);
@@ -269,18 +272,23 @@ function makeRelief({date,lines,role}, width, height, surface) {
     // Symmetric margins match the two travel directions in landscape.js.
     const erase=(1.24-gustX)/1.48;
     clearAt.push(erase);
+    // Correlated patches of displaced sand fill the hollows at different rates.
+    const patch=grit(x/scale*.008,(y+.12*x)/scale*.024);
+    const crumbles=grit(x/scale*.046,y/scale*.071);
+    pockets.push(Math.max(.10,Math.min(.9,.5+.62*patch+.28*crumbles+.15*grain)));
     samples.push(i);
     release.push(t);
-    if(edge>0 && random()<.047) flecks.push([x,y,random(),random(),t,erase]);
+    if(edge>0 && random()<.047) flecks.push([x,y,random(),random(),t,erase,pockets[pockets.length-1]]);
   }
-  return {pixels,flecks,clearAt:Float32Array.from(clearAt),samples:Uint32Array.from(samples),release:Float32Array.from(release)};
+  return {pixels,flecks,pockets:Float32Array.from(pockets),clearAt:Float32Array.from(clearAt),samples:Uint32Array.from(samples),release:Float32Array.from(release)};
 }
 
-function prepare({pixels,flecks,samples,release,clearAt}) {
+function prepare({pixels,flecks,samples,release,clearAt,pockets}) {
   const mask=pixels.data;
   const original = new Uint8ClampedArray(mask);
   let last=1, lastLeft=0, lastRight=0;
-  function expose(written,left,right) {
+  let lastWear=0;
+  function expose(written,left,right,wear) {
     // Only re-shade new strokes and the grains in the moving gust.
     const start=Math.min(written,last)-.003, end=Math.max(written,last)+.003;
     const low=Math.min(left,lastLeft)-.085, high=Math.max(left,lastLeft)+.085;
@@ -288,10 +296,10 @@ function prepare({pixels,flecks,samples,release,clearAt}) {
     for (let n=0; n<samples.length; n++) {
       const at=release[n], erosion=clearAt[n];
       if ((at<start || at>end) && (left===lastLeft || erosion<low || erosion>high)
-          && (right===lastRight || 1-erosion<lowR || 1-erosion>highR)) continue;
+          && wear===lastWear && (right===lastRight || 1-erosion<lowR || 1-erosion>highR)) continue;
       const i=samples[n]*4;
       const cut=Math.min(1,Math.max(0,(written-at)*240+.5));
-      const swept=Math.max(left-erosion,right-(1-erosion));
+      const swept=Math.max(left-erosion,right-(1-erosion),wear-pockets[n]);
       const fill=Math.min(1,Math.max(0,swept*7+.5));
       const rim=4*cut*(1-cut)*(1-fill);
       const dust=4*fill*(1-fill)*cut;
@@ -302,6 +310,7 @@ function prepare({pixels,flecks,samples,release,clearAt}) {
       mask[i+3]=original[i+3]*cut*(1-fill)*(1-.52*fill);
     }
     last=written;
+    lastWear=wear;
     lastLeft=left;
     lastRight=right;
   }
@@ -316,7 +325,7 @@ if (typeof document==='undefined' && typeof self!=='undefined') {
     self.fonts.add(await font.load());
     for (const {entry,index} of items) {
       const tile=makeRelief(entry,width,height,surface);
-      self.postMessage({tile,index},[tile.pixels.data.buffer,tile.samples.buffer,tile.release.buffer,tile.clearAt.buffer]);
+      self.postMessage({tile,index},[tile.pixels.data.buffer,tile.samples.buffer,tile.release.buffer,tile.clearAt.buffer,tile.pockets.buffer]);
     }
     self.close();
   };
@@ -330,6 +339,7 @@ export async function createCarving(canvas, entries) {
   const labels=entries.map(entry=>({
     date:entry.querySelector('.date').textContent,
     role:entry.querySelector('.role').textContent,
+    words:entry.querySelector('.words')?.textContent,
     lines:Array.from(entry.querySelector('h1,h2').childNodes)
       .filter(node=>node.nodeType===3).map(node=>node.textContent)
   }));
@@ -350,7 +360,7 @@ export async function createCarving(canvas, entries) {
   }
   const profiles=await loadProfiles().catch(()=>null);
   const profile=profiles ? new Uint16Array(profiles,3*1024*2,1024) : new Uint16Array(1024);
-  let surface, last=-1, lastAmount=-1, lastWind=-1;
+  let surface, lastWear=-1, last=-1, lastAmount=-1, lastWind=-1;
   return {
     resize(w,h,dpr) {
       const width=Math.round(Math.min(1440,Math.max(1030,w*dpr*1.45)));
@@ -367,8 +377,9 @@ export async function createCarving(canvas, entries) {
     },
     render(time,progress,x,y,cue) {
       const {width,height}=canvas;
-      const {index,written,gust,left=0,right=0,direction=-1}=cue ?? {index:Math.round(progress),written:1,gust:0};
-      if(last===index && written===lastAmount && gust===lastWind) return;
+      const {index,written,gust,wear=0,left=0,right=0,direction=-1}=cue ?? {index:Math.round(progress),written:1,gust:0};
+      if(last===index && written===lastAmount && gust===lastWind && wear===lastWear) return;
+      lastWear=wear;
       last=index;
       lastAmount=written;
       lastWind=gust;
@@ -381,28 +392,30 @@ export async function createCarving(canvas, entries) {
         return;
       }
       const {pixels,expose,flecks}=cache.get(index);
-      expose(written,left,right);
+      expose(written,left,right,wear);
       ctx.putImageData(pixels,0,0);
-      if(written===1 && gust===0) return;
+      if(written===1 && gust===0 && (wear===0 || wear===1)) return;
       const unit=width/1000;
-      for(const [px,py,r,v,t,erase] of flecks) {
+      for(const [px,py,r,v,t,erase,pocket] of flecks) {
         if(t>written) continue;
         const arrival=direction<0 ? erase : 1-erase;
         if (gust>0 && (direction<0 ? right : left)>1-arrival+.07) continue;
-        const age=gust>0 ? (gust-arrival)*5+.28 : (written-t)*24;
+        const weathering=wear>0 && gust===0;
+        // Short, low hops follow the same irregular pockets as they fill.
+        const age=weathering ? (wear-pocket)*6+.39 : gust>0 ? (gust-arrival)*5+.28 : (written-t)*24;
         if(age<0 || age>1) continue;
-        const dx=gust>0 ? direction*age*(85+153*v) : (r-.54)*age*(26+24*v);
-        const lift=age*(1-age)*(gust>0 ? 96 : 60)*v;
+        const dx=weathering ? direction*age*(23+59*v) : gust>0 ? direction*age*(85+153*v) : (r-.54)*age*(26+24*v);
+        const lift=age*(1-age)*(weathering ? 32 : gust>0 ? 96 : 60)*v;
         const u=px+dx*unit;
         // The canvas already follows the average slope. Add the change
         // of height along the grain's own curved path in that local frame.
         const from=Math.min(64,Math.round(64*px/width));
         const to=Math.max(0,Math.min(64,Math.round(64*u/width)));
-        const arc=gust>0 ? surface.bend[to]-surface.bend[from] : 0;
+        const arc=gust>0 || weathering ? surface.bend[to]-surface.bend[from] : 0;
         const w=py+(arc+age*(r-.6)*21-lift)*unit;
         const fade=Math.min(1,u/(unit*37),(width-u)/(unit*37),w/(unit*25),(height-w)/(unit*25));
         if(fade<=0) continue;
-        ctx.globalAlpha=Math.sin(Math.PI*age)*.82*fade;
+        ctx.globalAlpha=Math.sin(Math.PI*age)*(weathering ? .53 : .82)*fade;
         ctx.fillStyle=r>.38?'#ffe4bc':'#60391d';
         ctx.fillRect(u,w,unit*(1.1+v*2),unit*(1+v));
       }

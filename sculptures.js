@@ -25,23 +25,9 @@ const deformation = /* glsl */ `
   }
 `;
 
-// The supplied UW block W traced in the reference's 670 × 458 coordinates.
-// The black margin keeps the outer serifs beveled when sampling mip levels.
-function blockW() {
-  const canvas=document.createElement('canvas');
-  canvas.width=734;
-  canvas.height=522;
-  const ctx=canvas.getContext('2d');
-  ctx.translate(32,32);
-  ctx.fillStyle='#fff';
-  ctx.fill(new Path2D('M0 3 H240 V86 H176 L239 329 L326 3 H408 L487 326 L551 86 H492 V3 H670 V86 H620 L523 455 H394 L335 224 L274 455 H144 L52 86 H0 Z'));
-  return new THREE.CanvasTexture(canvas);
-}
-
 // Both the mesh and its short shadow rays sample the same height masks.
 const terrain = /* glsl */ `
-  uniform float globe, longitude, progress, cap;
-  uniform sampler2D monogram;
+  uniform float globe, longitude, progress;
   uniform sampler2D land;
   varying vec3 localLight, eyePosition, stone;
   ${gritShader}
@@ -51,15 +37,9 @@ const terrain = /* glsl */ `
                    asin(clamp(p.y,-1.,1.))/3.14159265+.5);
     return textureLod(land,uv,lod).r;
   }
-  float emblem(vec3 p,float lod) {
-    // Project along the local forward axis so the W wraps the front only.
-    vec2 uv=.5+(p.xy+vec2(0.,.072))*490./vec2(734.,522.);
-    return p.z>0. ? textureLod(monogram,uv,lod).r : 0.;
-  }
   float elevation(vec3 p) {
     float h=1.;
     if(globe>0.) h+=globe*(.054*continent(p,2.4)-.02);
-    if(cap>0.) h+=cap*.079*emblem(p,3.55);
     return h;
   }
 `;
@@ -98,7 +78,7 @@ const surfaceVertex = deformation + terrain + /* glsl */ `
       // Carry the erosion and mineral deposits with the moving land.
       float spin = (longitude+.18)*6.2831853;
       stone.xz = mat2(cos(spin),-sin(spin),sin(spin),cos(spin))*position.xz;
-      if (globe>0. || cap>0.) {
+      if (globe>0.) {
         p *= elevation(position);
         pu *= elevation(a);
         pv *= elevation(b);
@@ -122,7 +102,7 @@ const surfaceVertex = deformation + terrain + /* glsl */ `
     #endif
     #ifdef ACCESSORY
       // Work in the core's coordinate system so every piece begins buried
-      // in its actual moving surface, including the offset mortarboard.
+      // in its actual moving surface.
       vec3 q = (toCore*vec4(position,1.)).xyz;
       vec3 seed = wave(normalize(q))*.73;
       vec3 formed = radialMorph(seed,q,form);
@@ -227,7 +207,6 @@ const surfaceFragment = terrain + /* glsl */ `
     n = normalize(n - reliefScale*grad/(1.+length(grad)*.75));
     float grain = minerals(stone,lumps,pebbles,gritFine,tint);
     float shadow = 1.-cavity;
-    float raisedFace = 0.;
     #ifdef ORB
       if (globe > 0.) {
         vec3 p = normalize(local);
@@ -240,16 +219,6 @@ const surfaceFragment = terrain + /* glsl */ `
         float shelter = max(nearCliff,.73*farCliff);
         shadow *= 1.-globe*(1.-height)*(.19+.48*shelter+.22*rimShade);
       }
-      if (cap>0.) {
-        vec3 p=normalize(local);
-        float face=emblem(p,3.);
-        raisedFace=cap*face;
-        float nearEdge=emblem(normalize(p+localLight*.035),3.7);
-        float farEdge=emblem(normalize(p+localLight*.099),4.7);
-        float contact=emblem(p,5.);
-        shadow*=1.-cap*(1.-face)*min(.87,.59*nearEdge+.26*farEdge+.4*contact);
-      }
-      tint *= 1. - cap * smoothstep(.57,.85,local.y)*.65;
     #endif
 
     // The tree illuminates the right shoulder, with warm bounce from below.
@@ -263,9 +232,6 @@ const surfaceFragment = terrain + /* glsl */ `
     vec3 color = tint * (.091 + .79*diffuse) * (.75+.50*grain);
     color += vec3(.60,.84,1.) * (reflected*.12 + .45*rim*rim*facing);
     color += vec3(.99,.84,.59)*pow(rim,4.)*.065;
-    // The raised face picks up warm bounce from the dune, especially
-    // under the shaded side of the cap.
-    color += tint*.074*raisedFace*(1.-diffuse)*(.75+.5*grain);
     color *= mix(.24,1.,occlusion)*shadow;
     color += glint*vec3(.92,.86,.75)*(.15+.48*diffuse);
     #ifdef ORB
@@ -417,7 +383,7 @@ function sand(mesh, uniforms, kind, count) {
     defines: {[kind]: 1},
     vertexShader: deformation + /* glsl */ `
       attribute vec4 seed;
-      uniform float pointScale, unfold, phase, globe, cap, wind;
+      uniform float pointScale, unfold, phase, globe, wind;
       uniform mat4 poses[17];
       varying vec4 color;
       varying vec2 facet;
@@ -447,9 +413,6 @@ function sand(mesh, uniforms, kind, count) {
         #endif
         #ifdef RING
           opacity = smoothstep(.74,.99,globe);
-        #endif
-        #ifdef HAT
-          opacity = smoothstep(.74,.99,cap);
         #endif
         vec4 p = atBirth * vec4(source,1.);
         // Retire packets emitted while their source was still morphing in.
@@ -674,28 +637,6 @@ function sunburst(material) {
   return new THREE.Mesh(erode(casting,.0034), material);
 }
 
-function mortarboard(sandstone) {
-  const group = new THREE.Group();
-  const top = new THREE.Mesh(erode(new THREE.BoxGeometry(1.58,.09,1.58,56,3,56),.0075), sandstone);
-  top.rotation.y = Math.PI/4;
-  top.position.y = .34;
-  const crown = new THREE.Mesh(erode(new THREE.CylinderGeometry(.62,.73,.39,100,12),.006),sandstone);
-  crown.position.y = .135;
-  const stud = new THREE.Mesh(new THREE.SphereGeometry(.055),sandstone);
-  stud.position.y = .38;
-  const cord = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(0,.39,0),new THREE.Vector3(.53,.395,.27),
-    new THREE.Vector3(.82,.38,.33),new THREE.Vector3(.89,.28,.39),
-    new THREE.Vector3(.98,-.18,.46)
-  ]);
-  const tassel = new THREE.Mesh(erode(new THREE.CylinderGeometry(.033,.075,.28,22,9),.003),sandstone);
-  tassel.position.set(.98,-.31,.46);
-  group.add(top,crown,stud,tassel,new THREE.Mesh(new THREE.TubeGeometry(cord,38,.022,10),sandstone));
-  group.position.set(-.12,.73,0);
-  group.rotation.set(.37,-.15,.18);
-  return group;
-}
-
 export async function createSculpture(canvas, portraitURL) {
   const renderer = new THREE.WebGLRenderer({canvas, alpha:true, antialias:true});
   const scene = new THREE.Scene();
@@ -709,8 +650,8 @@ export async function createSculpture(canvas, portraitURL) {
   ]);
   land.wrapS = THREE.RepeatWrapping;
   const uniforms = {
-    time:{value:0}, progress:{value:0}, photo:{value:photo}, land:{value:land}, monogram:{value:blockW()},
-    globe:{value:0}, glass:{value:1}, cap:{value:0}, unfold:{value:0}, transition:{value:0},
+    time:{value:0}, progress:{value:0}, photo:{value:photo}, land:{value:land},
+    globe:{value:0}, glass:{value:1}, unfold:{value:0}, transition:{value:0},
     weather:{value:sandstoneNoise()}, longitude:{value:0}, pointScale:{value:1}, wind:{value:-1}
   };
   function material(rgb, defines={}) {
@@ -725,22 +666,19 @@ export async function createSculpture(canvas, portraitURL) {
   const cube = new THREE.Mesh(geo,material(sandstone,{TESSERACT:1}));
   const sandMaterial = material(sandstone,{ACCESSORY:1});
   const ring = sunburst(sandMaterial);
-  const hat = mortarboard(sandMaterial);
   const group = new THREE.Group();
   orb.add(sand(orb,uniforms,'ORB',44000));
   cube.add(sand(cube,uniforms,'TESSERACT',49500));
   ring.add(sand(ring,uniforms,'RING',11500));
-  const board = hat.children[0];
-  board.add(sand(board,uniforms,'HAT',11000));
   const forming = [];
-  for (const mesh of [ring,...hat.children.filter(child=>child.isMesh)]) {
+  for (const mesh of [ring]) {
     const m = sandMaterial.clone();
     m.uniforms = {...uniforms,pigment:{value:sandstone},form:{value:0},
       toCore:{value:new THREE.Matrix4()},fromCore:{value:new THREE.Matrix4()}};
     mesh.material = m;
     forming.push(mesh);
   }
-  group.add(orb,cube,ring,hat);
+  group.add(orb,cube,ring);
   const turnAxis = new THREE.Vector3(-.26,.89,.38).normalize();
   const turn = new THREE.Quaternion();
   const spray = spinSpray(uniforms,turnAxis);
@@ -767,41 +705,35 @@ export async function createSculpture(canvas, portraitURL) {
     render(time,progress,x=0,y=0,cue) {
       uniforms.wind.value = cue?.breeze ?? -1;
       const globe = 1.-smooth(Math.abs(progress-1),.03,.79);
-      const cap = 1.-smooth(Math.abs(progress-2),.02,.79);
-      const unfold = smooth(progress,3.14,3.91);
+      const unfold = smooth(progress,2.14,2.91)*(1.-smooth(progress,3.09,3.86));
       uniforms.transition.value = Math.pow(Math.sin(Math.PI*(progress%1)),2.);
       uniforms.time.value = time;
       uniforms.progress.value = progress;
-      uniforms.glass.value = 1.-smooth(progress,.07,.78);
+      uniforms.glass.value = 1.-smooth(progress,.07,.78)+smooth(progress,3.38,3.94);
       uniforms.globe.value = globe;
-      uniforms.cap.value = cap;
       uniforms.unfold.value = unfold;
       // Keep the final material orientation as the globe morphs away.
       if (time === 0 || lastRender === 0) uniforms.longitude.value = -.18;
       uniforms.longitude.value += .019*(time-lastRender)*globe;
       lastRender = time;
-      group.position.y = .027*Math.sin(time*1.17)-cap*.10;
+      group.position.y = .027*Math.sin(time*1.17);
       group.rotation.set(y*.09,x*.15,0);
       // One full turn per crossing. Integer stages always recover the
       // resting orientation, even after a fast reversal or skipped stage.
       const fraction = progress%1;
       const angle = (Math.floor(progress)+smooth(fraction,0,1))*2*Math.PI;
       group.quaternion.multiply(turn.setFromAxisAngle(turnAxis,angle));
-      spray.advance(time,angle,.79-.14*globe-.11*cap-.19*unfold);
-      orb.geometry = globe>0 || cap>0 ? relief : sphere;
-      orb.scale.setScalar((1.-.195*globe-.16*cap)*(1.-smooth(unfold,.07,.73)));
+      spray.advance(time,angle,.79-.14*globe-.19*unfold);
+      orb.geometry = globe>0 ? relief : sphere;
+      orb.scale.setScalar((1.-.195*globe)*(1.-smooth(unfold,.07,.73)));
       orb.visible = unfold < .73;
-      orb.rotation.y = (1.-uniforms.glass.value)*(.36-.24*cap)*Math.sin(.46*time);
+      orb.rotation.y = (1.-uniforms.glass.value)*.36*Math.sin(.46*time);
       cube.visible = unfold > 0.;
       cube.scale.setScalar(1.29);
       cube.rotation.set(.46+.21*Math.sin(time*.38),.71+time*.29,-.16+.2*Math.cos(time*.41));
       ring.visible = globe > 0.;
       ring.scale.setScalar(1.20);
       ring.rotation.set(.15*Math.sin(time*.47),.17*Math.cos(time*.59),time*.059);
-      hat.visible = cap > 0.;
-      hat.scale.setScalar(.9);
-      hat.position.y = .59+.04*Math.sin(time*.61+2.1);
-      hat.rotation.y = -.15+.12*Math.sin(.71*time);
       group.updateMatrixWorld(true);
       // Use a full-size core frame throughout the cube handoff.
       core.copy(orb.matrixWorld);
@@ -809,7 +741,7 @@ export async function createSculpture(canvas, portraitURL) {
       inverseCore.copy(core).invert();
       for (const mesh of forming) {
         const u = mesh.material.uniforms;
-        u.form.value = mesh === ring ? globe : cap;
+        u.form.value = globe;
         u.toCore.value.multiplyMatrices(inverseCore,mesh.matrixWorld);
         u.fromCore.value.copy(u.toCore.value).invert();
       }

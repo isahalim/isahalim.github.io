@@ -1,5 +1,9 @@
 import * as THREE from './vendor/three.module.js';
 
+// Switch to 'B' for the softer, more legible lettering from the comparison.
+const AURORA_PRESET = 'D';
+const LETTER_SOFTNESS = { B: 0.25, D: 0.75 };
+
 // Each limb is a bundle of tapered ribbons winding around a 3D spline.
 // A shared displacement field keeps the forks connected as the tree sways.
 function growTree() {
@@ -157,6 +161,7 @@ const pulseShader = /* glsl */ `
 `;
 // The glow handoff must move with the tip as the canopy sways.
 const swayShader = /* glsl */ `
+  uniform float spring;
   vec3 sway(vec3 p) {
     float root = smoothstep(-.015,.09,p.y);
     float amplitude = (.0015+.007*root+.009*abs(p.x));
@@ -167,12 +172,16 @@ const swayShader = /* glsl */ `
     p.y += root*amplitude*(.78*sin(p.x*29.+p.y*17.-a)+.4*sin(56.*p.x+a+p.z*21.))
          + p.z*pointer.y*.022;
     p.z += root*.015*sin(35.*p.y+time*.7);
+    // Keep the root planted. Compress the stem and let its forks rebound.
+    float stem = (1.-smoothstep(.16,.40,p.y))*(1.-smoothstep(.04,.23,abs(p.x)));
+    p.x *= 1.+.56*spring*stem;
+    p.y -= .049*spring*stem*smoothstep(.0,.15,p.y);
     return p;
   }
 `;
 const vertexShader = /* glsl */ `
-  uniform float time, pixel;
-  uniform vec2 origin, scale, pointer;
+  uniform float time, pixel, inflation;
+  uniform vec2 origin, scale, pointer, trunkPoint;
   ${swayShader}
   attribute vec4 ribbon, strand;
   attribute vec2 route;
@@ -186,8 +195,14 @@ const vertexShader = /* glsl */ `
     p.xy += ribbon.xy*ripple*drift*smoothstep(0.,.18,strand.z);
     float perspective = 1./(1.-p.z*.84);
     vec2 center = p.xy*perspective;
+    // A rounded shoulder trails off gradually along the swaying stem.
+    vec2 d=(center-trunkPoint)/vec2(.082,.045);
+    float swell=inflation*exp(-dot(d,d));
+    // Limit the travel of the wide, loose strands around the roots.
+    float spread=position.x*inversesqrt(1.+position.x*position.x*1800.);
+    center.x+=swell*(spread*1.08+.14*trunkPoint.x);
     energy = strand.w<0. ? 0. : packet(route.x,route.y,.013*sin(strand.x));
-    float width = max(ribbon.w*perspective,pixel*1.2)*(1.+.49*energy);
+    float width = max(ribbon.w*perspective,pixel*1.2)*(1.+.49*energy+.61*swell);
     center += ribbon.xy*ribbon.z*width;
     gl_Position = vec4((origin+center*scale)*2.-1.,0.,1.);
     side = ribbon.z;
@@ -214,8 +229,9 @@ const fragmentShader = /* glsl */ `
   }
 `;
 const composite = /* glsl */ `
-  uniform sampler2D branches, mist;
-  uniform float time, level;
+  uniform sampler2D branches, mist, lettering;
+  uniform float time, level, formation, softness;
+  uniform vec4 inscription;
   varying vec4 tips[4];
   ${pulseShader}
   uniform vec2 origin, scale;
@@ -232,6 +248,18 @@ const composite = /* glsl */ `
   float fringe(float u) {
     return .215+.094*abs(u)+.044*sin(u*9.+time*.33)
       +.018*sin(u*22.-time*.22)+.026*(noise(vec2(u*9.,time*.17))-.5);
+  }
+  // Both the open sky and the lettering use the same curtain coordinates,
+  // pleats and drift. The fine rays sit inside these larger moving bands.
+  float rayAt(float wave,float y) {
+    return wave*51.+y*5.+time*.34;
+  }
+  float pleats(float ray,float y) {
+    return .58*noise(vec2(ray,time*.17+1.))+
+      .31*noise(vec2(ray*3.,y*2.+time*.17))+.11*noise(vec2(ray*11.,time*.21));
+  }
+  vec3 curtainTint(float lift) {
+    return mix(vec3(.05,.93,.58),vec3(.08,.38,.94),smoothstep(.026,.172,lift));
   }
   // Curtain rays stream away from the illuminated crown. They fade out
   // over the dark sky, leaving the finest extremities visible.
@@ -257,13 +285,11 @@ const composite = /* glsl */ `
     float reach = abs(p.x);
     float wave = foldX(p);
     float lift = p.y-fringe(wave);
-    float ray = wave*51.+p.y*5.+time*.34;
-    float strands = .58*noise(vec2(ray,time*.17+1.))+
-      .31*noise(vec2(ray*3.,p.y*2.+time*.17))+.11*noise(vec2(ray*11.,time*.21));
+    float strands = pleats(rayAt(wave,p.y),p.y);
     float edge = exp(-abs(lift)*24.)*.76+exp(-abs(lift-.064)*40.)*.26;
     float curtain = smoothstep(-.038,.014,lift)*(edge+.37*exp(-max(0.,lift)*8.));
     float fade = smoothstep(.11,.41,reach)*(1.-smoothstep(.67,1.37,reach));
-    vec3 mint = mix(vec3(.05,.93,.58),vec3(.08,.38,.94),smoothstep(.026,.172,lift));
+    vec3 mint = curtainTint(lift);
     // Overlap the glow with the last section of each branch. Carry that
     // same pulse around the curved fringe as the filament tapers out.
     float afterglow=0.;
@@ -301,6 +327,67 @@ const composite = /* glsl */ `
     // Modulate only existing strands so the dark gaps stay dark.
     return rays + mint*curtain*fade*(.15+1.57*strands*strands)*(1.+afterglow);
   }
+  // Fold each column of the curtain into a stroke, gathering from the
+  // crown outwards. Reversing the same field lets the rays flow back out.
+  vec3 gather(vec3 light, vec2 p) {
+    vec2 uv=(vUv-inscription.xy)/inscription.zw+.5;
+    if (uv.x<-.18 || uv.x>1.18) return light;
+    // Use the same moving fringe as the light rays. Convert its height
+    // from tree space into mask coordinates so the bend survives scaling.
+    float wave=foldX(p);
+    float fold=fringe(wave);
+    float bend=.84*(fold-.28)*scale.y;
+    uv.y-=bend/inscription.w;
+    if(uv.y<-.44 || uv.y>1.44) return light;
+    float ray=rayAt(wave,p.y);
+    float fiber=pleats(ray,p.y);
+    float delay=.27*(1.-clamp(uv.x,0.,1.))+.12*fiber;
+    float loose=1.-formation;
+    float scatter=loose*(.69+.62*delay+.37*fiber);
+    float settled=smoothstep(.0,.98,1.-scatter);
+    float window=(1.-smoothstep(.34,.65,abs(uv.x-.5)))*
+                 (1.-smoothstep(.34,.88,abs(uv.y-.5)));
+    float lift=fold-p.y;
+    // Follow the existing fringe, then let individual rays drift up and
+    // sideways as the fine strokes spread into the broad curtain.
+    uv.y-=.01*sin(ray*.29+time*.51);
+    uv.y-=scatter*(.125+.12*sin(uv.x*11.+time*.47)+.38*lift)
+          +scatter*scatter*.53*(fiber-.32);
+    uv.x+=scatter*(.057+.035*sin(9.*uv.y+time));
+    // Trace light up each filament from the strokes below. The mask seeds
+    // the rays rather than being drawn over the curtain. Their lengths,
+    // vertical shimmer and lateral drift keep evolving at full formation.
+    float strand=ray*5.3+.22*sin(ray*2.+time*.9);
+    float fine=noise(vec2(strand,time*.42));
+    float shimmer=noise(vec2(strand*1.75,p.y*19.-time*1.2));
+    float beams=smoothstep(.17,.85,.61*fine+.39*shimmer);
+    float shine=(.57+.95*fiber)*(.46+1.12*beams);
+    // The outer strokes diffuse into the veil first. Vary the softness
+    // along the same flowing strands so there is no fixed type edge.
+    float fringeFade=smoothstep(.24,.52,abs(uv.x-.5));
+    float blur=min(5.5,softness*(1.05+.33*fringeFade)+1.49+.40*fringeFade+
+                   .30*(1.-fine)+max(0.,-level)+scatter*4.5);
+    float reach=softness*(.047+.056*beams)+.058+.168*beams+.10*scatter;
+    vec2 axis=vec2(.31*cos(10.*p.y+time*.32)+.098,1.);
+    vec2 trail=axis*reach*vec2(scale.x/scale.y,1.)*inscription.w/inscription.zw;
+    uv.y+=.009*(shimmer-.5)+.008*(fine-.5);
+    uv.y+=softness*(.035*(shimmer-.5)+.023*(fine-.5));
+    vec3 emission = vec3(0.);
+    for(int i=0;i<8;i++) {
+      float u=float(i)/7.;
+      float h=u*u;
+      float source=textureLod(lettering,uv-trail*h,blur+2.5*u).a;
+      float energy=source*(1.-.45*u)*exp(-1.55*h);
+      emission+=curtainTint(-lift*.68+h*.30)*energy;
+    }
+    emission*=mix(1.,.53,softness)*(1.-.31*softness*fringeFade)*shine*
+              (.28+.07*settled)*(1.-.28*fringeFade);
+    // Attenuate the broad sky region independently of the glyph mask.
+    // Light from letters only adds to it, leaving no dark contour.
+    float coverage=window*formation;
+    vec3 behind=light*(1.-.24*coverage)/(1.+light*coverage*1.36);
+    return behind+emission*coverage*(.55+.45*settled);
+  }
   void main() {
     vec2 p = (vUv-origin)/scale;
     if (p.y < -.115) { gl_FragColor = vec4(0.); return; }
@@ -316,12 +403,68 @@ const composite = /* glsl */ `
     float moving=textureLod(branches,vUv,2.7+level).a*3.5+
                  textureLod(branches,vUv,4.6+level).a*4.8;
     light += vec3(.46,.89,1.)*moving + veils(p);
+    if (formation>0.) light=gather(light,p);
     vec3 color = 1.-exp(-light);
     gl_FragColor = vec4(color, max(color.b,max(color.r,color.g))*.86);
   }
 `;
 
-export function createTree(canvas) {
+// A single coverage mask, shared by the live folds, highlights and glow.
+// Only the layout breakpoint changes the line breaks.
+function writeDegree(degree, narrow) {
+  const [dates,school,course]=Array.from(degree.children,el=>el.textContent);
+  const tile=document.createElement('canvas');
+  tile.width=narrow ? 768 : 1280;
+  tile.height=narrow ? 452 : 352;
+  const ctx=tile.getContext('2d');
+  ctx.textAlign='center';
+  ctx.textBaseline='middle';
+  ctx.fillStyle='white';
+  // As with the sand cuts, keep each letter's lean and spacing stable
+  // between visits. Only the light passing through the mask moves.
+  let seed=7839;
+  const random=()=> (seed=Math.imul(16807,seed)>>>0)/4294967296;
+  function line(text,x,y,size,tilt) {
+    ctx.font=size+'px Camaufalge, sans-serif';
+    const widths=Array.from(text,c=>ctx.measureText(c).width+size*(c===' ' ? .27 : .055+.13*random()));
+    const width=widths.reduce((a,b)=>a+b,0);
+    const fit=Math.min(1,tile.width*.89/width);
+    const phase=random()*Math.PI*2;
+    ctx.save();
+    ctx.translate(x*tile.width,y);
+    ctx.rotate(tilt);
+    ctx.scale(fit,.9+.1*fit);
+    let cursor=-width/2;
+    for(const [i,c] of Array.from(text).entries()){
+      const center=cursor+widths[i]/2;
+      cursor+=widths[i];
+      if(c===' ') continue;
+      const curve=phase+center/size*.69;
+      ctx.save();
+      ctx.translate(center,size*(.114*Math.sin(curve)+.19*(random()-.5)));
+      ctx.rotate(.085*Math.cos(curve)+.30*(random()-.5));
+      ctx.scale(.93+.14*random(),.89+.22*random());
+      ctx.fillText(c,0,0);
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+  line(dates,.39,61,narrow?42:46,-.054);
+  if (narrow) {
+    const split=school.lastIndexOf(' ');
+    line(school.slice(0,split),.45,161,87,-.045);
+    line(school.slice(split+1),.54,259,87,.048);
+    line(course,.5,371,52,-.033);
+  } else {
+    line(school,.5,174,92,-.036);
+    line(course,.57,284,54,.039);
+  }
+  return new THREE.CanvasTexture(tile);
+}
+
+export async function createTree(canvas, degree) {
+  await document.fonts.load('64px Camaufalge').catch(()=>{});
+  let narrow;
   const renderer = new THREE.WebGLRenderer({canvas,alpha:true,depth:false,antialias:false});
   const scene = new THREE.Scene(), post = new THREE.Scene();
   const camera = new THREE.Camera();
@@ -340,6 +483,10 @@ export function createTree(canvas) {
   mist.needsUpdate = true;
   const uniforms = {
     mist:{value:mist},
+    lettering:{value:null}, inscription:{value:new THREE.Vector4()},
+    softness: {value:LETTER_SOFTNESS[AURORA_PRESET]},
+    formation: {value:0}, spring:{value:0}, inflation:{value:0},
+    trunkPoint:{value:new THREE.Vector2()},
     origin: {value:new THREE.Vector2()}, scale: {value:new THREE.Vector2()},
     pointer: {value:new THREE.Vector2()}, branches: {value:target.texture},
     time:{value:0}, pixel:{value:1}, progress:{value:0}, level:{value:0}
@@ -419,6 +566,17 @@ export function createTree(canvas) {
     resize(width,height,dpr) {
       const ratio = Math.min(dpr, Math.sqrt(4600000/(width*height)));
       const aspect = width/height, portrait = aspect<.8;
+      if(narrow!==portrait){
+        narrow=portrait;
+        // Texture storage is immutable once uploaded. Replace it when
+        // switching between the three- and four-line layouts.
+        uniforms.lettering.value?.dispose();
+        uniforms.lettering.value=writeDegree(degree,narrow);
+      }
+      const tile=uniforms.lettering.value.image;
+      const span=portrait ? .55 : Math.min(.405,.67/aspect);
+      uniforms.inscription.value.set(portrait ? .315 : .285,portrait ? .878 : .835,span,
+        span*aspect*tile.height/tile.width);
       renderer.setPixelRatio(ratio);
       renderer.setSize(width,height,false);
       target.setSize(canvas.width,canvas.height);
@@ -427,7 +585,12 @@ export function createTree(canvas) {
       uniforms.pixel.value = 1./canvas.height;
       uniforms.level.value = Math.log2(canvas.height/1000);
     },
-    render(time,progress,x=0,y=0) {
+    render(time,progress,x=0,y=0,cue) {
+      uniforms.formation.value=cue.formation;
+      uniforms.inflation.value=cue.inflation;
+      uniforms.trunkPoint.value.copy(cue.trunkPoint)
+        .sub(uniforms.origin.value).divide(uniforms.scale.value);
+      uniforms.spring.value=cue.spring;
       uniforms.time.value = time;
       uniforms.progress.value = progress;
       uniforms.pointer.value.set(x,y);
