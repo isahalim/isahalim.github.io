@@ -13,7 +13,8 @@ const strokes={
   a:loop+' 9099', b:'0009 0694967909', c:'91501104275998', d:loop+' 9099',
   e:'059492501103275998', f:'903119 0494', g:'9150110326599691 90977919',
   h:'0009 0624539599', i:'5359 5050', l:'5059', m:'0009 03304249 43709299',
-  n:'0009 0311509299', o:loop, p:'0009 0071927606', r:'0009 04115090',
+  n:'0009 0311509299', o:loop, p:'0009 0071927606', q:loop+' 9099', r:'0009 04115090',
+  '@':'656334255665637583501103275998',
   s:'915011032446977909', t:'50576999 0393', u:'00062959799690 9099',
   v:'004990', w:'0029457990', y:'0046 9039', z:'00900999',
   '0':loop,'2':'015091930999','3':'0050915404 5485976909','4':'800696 8089',
@@ -49,7 +50,7 @@ function projectDune(canvas, profile, width) {
 
 // Each inscription is a small height field. The transparent relief lets the
 // changing light and grain of the dune show through the cut and its banks.
-function makeRelief({date,lines,role,words}, width, height, surface) {
+function makeRelief({date,company,lines,role,words}, width, height, surface) {
   const tile = typeof document==='undefined' ? new OffscreenCanvas(width,height) : document.createElement('canvas');
   tile.width = width;
   tile.height = height;
@@ -65,7 +66,7 @@ function makeRelief({date,lines,role,words}, width, height, surface) {
   // Stamp a time along the trajectory of the tool in device pixels.
   const arrival=new Float32Array(width*height);
   const travel=new Float32Array(width*height).fill(Infinity);
-  function trace(letter,start,duration) {
+  function trace(letter,start,duration,dotLift) {
     const box=ctx.measureText(letter);
     const transform=ctx.getTransform();
     const segments=[];
@@ -75,7 +76,7 @@ function makeRelief({date,lines,role,words}, width, height, surface) {
       for(let i=0;i<path.length;i+=2){
         const u=Number(path[i])/9,v=Number(path[i+1])/9;
         const x=box.actualBoundingBoxRight*u-box.actualBoundingBoxLeft*(1-u);
-        const y=box.actualBoundingBoxDescent*v-box.actualBoundingBoxAscent*(1-v);
+        const y=box.actualBoundingBoxDescent*v-box.actualBoundingBoxAscent*(1-v)-(v===0 ? dotLift : 0);
         const point=transform.transformPoint({x,y});
         if(last) {
           const length=Math.max(1,Math.ceil(Math.hypot(point.x-last.x,point.y-last.y)));
@@ -127,6 +128,7 @@ function makeRelief({date,lines,role,words}, width, height, surface) {
       const lean=Math.cos(start+walked*.008);
       const pressure=.91+.21*bend+.38*(random()-.5);
       ctx.lineWidth = (size<80 ? 2.64 : 1.8)+size*.053*pressure;
+      if(text[i]==='@') ctx.lineWidth*=.56;
       const wander = size<80 ? .175 : .216;
       const u=x+walked*fit;
       const tangent=(curve(u+12)-curve(u-12))/24;
@@ -134,19 +136,43 @@ function makeRelief({date,lines,role,words}, width, height, surface) {
       ctx.rotate(tangent+lean*.071+(random()-.5)*.312);
       ctx.transform(.925+random()*.127,0,(random()-.5)*.132,.87+random()*.22,0,0);
       ctx.scale(1,1-.34*tangent+.075*(y/480-.5));
+      const liftDot=text[i]==='i' && (text===company || text.startsWith('Validator',i-3));
+      const dotLift=liftDot ? size*(text===company ? .23 : .18) : 0;
       if(text[i]!==' ') trace(text[i],begin+(end-begin)*walked/lineWidth,
-        (end-begin)*.97*advance[i]/lineWidth);
-      ctx.fillText(text[i],0,0);
-      ctx.strokeText(text[i],0,0);
+        (end-begin)*.97*advance[i]/lineWidth,dotLift);
+      if(dotLift) {
+        // The thick sand tool closes the font's small gap. Draw the stem
+        // separately and use the matching round period for the lifted dot.
+        const stem=ctx.measureText('i').actualBoundingBoxRight;
+        ctx.fillRect(0,-size*.47,stem,size*.47);
+        ctx.strokeRect(0,-size*.47,stem,size*.47);
+        ctx.fillText('.',0,-size*.535-dotLift);
+        ctx.strokeText('.',0,-size*.535-dotLift);
+      } else {
+        ctx.fillText(text[i],0,0);
+        ctx.strokeText(text[i],0,0);
+      }
       ctx.restore();
       walked+=advance[i];
       ctx.translate(advance[i],0);
     }
     ctx.restore();
+    return lineWidth*fit;
   }
   const two = lines.length>1;
-  cutLine(date,54,two||words?80:115,-.052+random()*.105,103+random()*78,.0,date.length<5 ? .083:.135);
-  const start=date.length<5 ? .094 : .145;
+  const tilt=-.052+random()*.105, dateX=103+random()*78;
+  const dateWidth=cutLine(date,54,two||words?80:115,tilt,dateX,0,company ? .042 : .135);
+  let link;
+  if(company) {
+    // Keep the name and tagline's hand-drawn offsets unchanged.
+    const seed=state;
+    const x=dateX+dateWidth+24;
+    const y=80+(x-dateX)*Math.sin(tilt);
+    const span=cutLine(company,54,y,tilt,x,.046,.135);
+    link={x,y:y+curve(x+span/2)+span*Math.sin(tilt)/2-16,span};
+    state=seed;
+  }
+  const start=.145;
   const span=((two ? .662 : words ? .445 : .59)-start)/lines.length;
   lines.forEach((line,i)=>cutLine(line,two?104:134,(two?200:words?221:268)+i*109,
     i?-.032:.016,43+random()*31+i*48,start+i*span,start+(i+1)*span-.008));
@@ -280,10 +306,10 @@ function makeRelief({date,lines,role,words}, width, height, surface) {
     release.push(t);
     if(edge>0 && random()<.047) flecks.push([x,y,random(),random(),t,erase,pockets[pockets.length-1]]);
   }
-  return {pixels,flecks,pockets:Float32Array.from(pockets),clearAt:Float32Array.from(clearAt),samples:Uint32Array.from(samples),release:Float32Array.from(release)};
+  return {pixels,link,flecks,pockets:Float32Array.from(pockets),clearAt:Float32Array.from(clearAt),samples:Uint32Array.from(samples),release:Float32Array.from(release)};
 }
 
-function prepare({pixels,flecks,samples,release,clearAt,pockets}) {
+function prepare({pixels,link,flecks,samples,release,clearAt,pockets}) {
   const mask=pixels.data;
   const original = new Uint8ClampedArray(mask);
   let last=1, lastLeft=0, lastRight=0;
@@ -314,7 +340,7 @@ function prepare({pixels,flecks,samples,release,clearAt,pockets}) {
     lastLeft=left;
     lastRight=right;
   }
-  return {pixels, expose, flecks};
+  return {pixels, link, expose, flecks};
 }
 
 // Rasterize the remaining inscriptions off the animation thread. The same
@@ -336,8 +362,10 @@ export async function createCarving(canvas, entries) {
   const ctx=canvas.getContext('2d');
   if (!ctx) throw new Error('Carving requires a canvas');
   const cache=new Map();
+  const companyLink=document.getElementById('squoosh');
   const labels=entries.map(entry=>({
-    date:entry.querySelector('.date').textContent,
+    date:entry.querySelector('.date').firstChild.textContent.trim(),
+    company:entry.querySelector('.date a')?.textContent,
     role:entry.querySelector('.role').textContent,
     words:entry.querySelector('.words')?.textContent,
     lines:Array.from(entry.querySelector('h1,h2').childNodes)
@@ -360,7 +388,7 @@ export async function createCarving(canvas, entries) {
   }
   const profiles=await loadProfiles().catch(()=>null);
   const profile=profiles ? new Uint16Array(profiles,3*1024*2,1024) : new Uint16Array(1024);
-  let surface, lastWear=-1, last=-1, lastAmount=-1, lastWind=-1;
+  let surface, placedLink, lastWear=-1, last=-1, lastAmount=-1, lastWind=-1;
   return {
     resize(w,h,dpr) {
       const width=Math.round(Math.min(1440,Math.max(1030,w*dpr*1.45)));
@@ -387,11 +415,18 @@ export async function createCarving(canvas, entries) {
         cache.set(index,prepare(makeRelief(labels[index],width,height,surface)));
         if(cache.size===1) preload(width,height);
       }
+      const {pixels,link,expose,flecks}=cache.get(index);
+      if(link && placedLink!==link) {
+        companyLink.style.setProperty('--link-x',link.x/10+'%');
+        companyLink.style.setProperty('--link-y',link.y*width/(10*height)+'%');
+        companyLink.style.setProperty('--link-width',link.span/10+'%');
+        placedLink=link;
+      }
+      companyLink.classList.toggle('carved',!!link && !gust && written>.046 && wear<.9);
       if(gust===1 || written===0) {
         ctx.clearRect(0,0,width,height);
         return;
       }
-      const {pixels,expose,flecks}=cache.get(index);
       expose(written,left,right,wear);
       ctx.putImageData(pixels,0,0);
       if(written===1 && gust===0 && (wear===0 || wear===1)) return;

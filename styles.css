@@ -59,6 +59,10 @@ canvas:not(.live) { visibility:hidden }
   width:max(48px, 8dvh, 4.5vw);
   height:max(48px, 18dvh);
   border-radius:40%;
+  touch-action:none;
+  -webkit-touch-callout:none;
+  -webkit-user-select:none;
+  user-select:none;
   -webkit-tap-highlight-color:transparent;
 }
 #uw {
@@ -141,7 +145,20 @@ canvas:not(.live) { visibility:hidden }
   font-size: min(1.6vw,3dvh);
 }
 .story article[hidden] { display: none }
-.story:has(.live, .loading) article { clip-path: inset(50%) }
+.story:has(.live, .loading) article { color:transparent; text-shadow:none }
+#squoosh { pointer-events:auto }
+.story:has(.live, .loading) #squoosh:not(.carved) { visibility:hidden }
+.story:has(.live, .loading) #squoosh {
+  position:absolute;
+  left:var(--link-x);
+  top:var(--link-y);
+  width:var(--link-width);
+  height:max(16%, 36px);
+  transform:translateY(-50%);
+  overflow:hidden;
+  white-space:nowrap;
+  outline-color:var(--water);
+}
 .story h1, .story h2 { font-size: 2em; font-weight: 400; line-height: 1.05; margin: .18em 0 }
 .links, .links a { display: flex; align-items: center }
 .repository { display: grid; place-items: center; width: 44px; height: 44px; font-size: 1.28rem; margin: 0 .7rem 0 auto }

@@ -14,8 +14,8 @@
     document.documentElement.dataset.terrain = options.get('terrain') === 'photo' ? 'photo' : 'blender';
     document.documentElement.dataset.mist = options.get('mist') === 'high' ? 'high' : 'low';
   </script>
-  <link rel="stylesheet" href="styles.css?v=31">
-  <script type="module" src="script.js?v=34"></script>
+  <link rel="stylesheet" href="styles.css?v=36">
+  <script type="module" src="script.js?v=36"></script>
 </head>
 <body>
   <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
@@ -37,7 +37,7 @@
       <div class="story" aria-live="polite" aria-atomic="true">
         <canvas id="carving" aria-hidden="true"></canvas>
         <article id="about-me" data-url="https://www.linkedin.com/in/isahalim/" data-link-label="View Suzan Halim on LinkedIn">
-          <p class="date">Now</p>
+          <p class="date">Now <a id="squoosh" href="https://squoosh.ai/" target="_blank" rel="noopener">@ squoosh.ai</a></p>
           <h1>Suzan Halim</h1>
           <p class="role">Forward Deployed Engineer</p>
           <p class="words">Simulator. Builder. Validator.</p>
@@ -59,7 +59,7 @@
         </article>
       </div>
 
-      <a id="scholar" href="https://scholar.google.com/citations?user=MKrO6h0AAAAJ"
+      <a id="scholar" href="https://scholar.google.com/citations?user=MKrO6h0AAAAJ" draggable="false"
          target="_blank" rel="noopener noreferrer" aria-label="Open Suzan Halim’s Google Scholar profile in a new tab" aria-describedby="uw"></a>
       <div id="uw">
         <span>2023 – 2026</span>

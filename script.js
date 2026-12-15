@@ -106,7 +106,7 @@ window.addEventListener('wheel', event => {
 let swipe = null;
 window.addEventListener('touchstart', e => {
   const finger = e.touches[0];
-  swipe = !gallery.open && e.touches.length === 1 && (window.visualViewport?.scale ?? 1) === 1
+  swipe = !gallery.open && !trunk.contains(e.target) && e.touches.length === 1 && (window.visualViewport?.scale ?? 1) === 1
     ? {x:finger.clientX, y:finger.clientY, direction:0} : null;
 }, {passive:true});
 window.addEventListener('touchmove', e => {
@@ -310,8 +310,7 @@ $('#prompt').onclick = event => {
   $('.comparison img + img').src = prompt + '_combo_plain.gif';
 };
 
-// The link opens natively. Start the spring on press so it responds before
-// the browser moves focus to the new tab, including on a long mouse click.
+// Keep native link activation for mouse, keyboard and short taps.
 const trunk=$('#scholar'), degree=$('#uw');
 let overTrunk=false, focusTrunk=false, inflation=0;
 const trunkPoint={x:0,y:0};
@@ -322,11 +321,11 @@ function trackTrunk(e) {
   requestFrame();
 }
 let showingDegree=false, formation=0, fadeTimer, springStart=-Infinity;
-function showEducation() {
+function showEducation(held=false) {
   clearTimeout(fadeTimer);
   showingDegree=true;
   degree.classList.add('revealed');
-  fadeTimer=setTimeout(hideEducation,6500);
+  if(!held) fadeTimer=setTimeout(hideEducation,6500);
   requestFrame();
 }
 function hideEducation() {
@@ -348,8 +347,8 @@ trunk.addEventListener('pointerenter',e=>{
   trackTrunk(e);
   showEducation();
 });
-trunk.addEventListener('pointermove',e=>{ if(overTrunk) trackTrunk(e) });
-trunk.addEventListener('pointerleave',()=>{
+trunk.addEventListener('pointerleave',e=>{
+  if(e.pointerType==='touch') return;
   overTrunk=false;
   hideEducation();
 });
@@ -365,8 +364,44 @@ trunk.addEventListener('blur',()=>{
   focusTrunk=false;
   if(!overTrunk) hideEducation();
 });
-trunk.addEventListener('pointerdown',e=>{ if(e.button===0) pressTrunk() });
-trunk.addEventListener('click',e=>{ if(e.detail===0) pressTrunk() });
+const tapLimit=350;
+let touch=null, suppressClick=false;
+trunk.addEventListener('pointerdown',e=>{
+  if(!e.isPrimary || e.button!==0) return;
+  suppressClick=false;
+  if(e.pointerType!=='touch') return pressTrunk();
+  touch={id:e.pointerId,start:e.timeStamp,x:e.clientX,y:e.clientY};
+  trunk.setPointerCapture(e.pointerId);
+  overTrunk=true;
+  trackTrunk(e);
+  showEducation(true);
+});
+trunk.addEventListener('pointermove',e=>{
+  if(e.pointerType==='touch') {
+    if(e.pointerId!==touch?.id) return;
+    if(Math.hypot(e.clientX-touch.x,e.clientY-touch.y)>12) suppressClick=true;
+  }
+  if(overTrunk) trackTrunk(e);
+});
+function endTrunkTouch(e) {
+  if(e.pointerId!==touch?.id) return;
+  suppressClick ||= e.type!=='pointerup' || e.timeStamp-touch.start>=tapLimit ||
+    Math.hypot(e.clientX-touch.x,e.clientY-touch.y)>12;
+  touch=null;
+  overTrunk=false;
+  hideEducation();
+  if(!suppressClick) pressTrunk();
+}
+trunk.addEventListener('pointerup',endTrunkTouch);
+trunk.addEventListener('pointercancel',endTrunkTouch);
+trunk.addEventListener('lostpointercapture',endTrunkTouch);
+trunk.addEventListener('contextmenu',e=>{
+  if(touch || e.pointerType==='touch') e.preventDefault();
+});
+trunk.addEventListener('click',e=>{
+  if(suppressClick && (e.detail>0 || e.pointerType==='touch')) e.preventDefault();
+  else if(e.detail===0) pressTrunk();
+});
 
 function followHash() {
   if (location.hash === '#projects') gallery.showModal();
@@ -381,5 +416,5 @@ progress = target;
 select(Math.round(progress));
 mount($('#landscape'), async canvas => (await import('./landscape.js?v=25')).createLandscape(canvas));
 mount($('#tree'), async canvas => (await import('./tree.js?v=34')).createTree(canvas, degree));
-mount($('#carving'), async canvas => (await import('./carving.js?v=30')).createCarving(canvas, entries));
+mount($('#carving'), async canvas => (await import('./carving.js?v=36')).createCarving(canvas, entries));
 mount($('#object'), async canvas => (await import('./sculptures.js?v=25')).createSculpture(canvas, 'assets/sculpture/portrait.jpg'));
