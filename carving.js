@@ -136,7 +136,7 @@ function makeRelief({date,company,lines,role,words}, width, height, surface) {
       ctx.rotate(tangent+lean*.071+(random()-.5)*.312);
       ctx.transform(.925+random()*.127,0,(random()-.5)*.132,.87+random()*.22,0,0);
       ctx.scale(1,1-.34*tangent+.075*(y/480-.5));
-      const liftDot=text[i]==='i' && (text===company || text.startsWith('Validator',i-3));
+      const liftDot=text[i]==='i' && (text===company || text===words);
       const dotLift=liftDot ? size*(text===company ? .23 : .18) : 0;
       if(text[i]!==' ') trace(text[i],begin+(end-begin)*walked/lineWidth,
         (end-begin)*.97*advance[i]/lineWidth,dotLift);

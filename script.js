@@ -416,5 +416,5 @@ progress = target;
 select(Math.round(progress));
 mount($('#landscape'), async canvas => (await import('./landscape.js?v=25')).createLandscape(canvas));
 mount($('#tree'), async canvas => (await import('./tree.js?v=34')).createTree(canvas, degree));
-mount($('#carving'), async canvas => (await import('./carving.js?v=36')).createCarving(canvas, entries));
+mount($('#carving'), async canvas => (await import('./carving.js?v=37')).createCarving(canvas, entries));
 mount($('#object'), async canvas => (await import('./sculptures.js?v=25')).createSculpture(canvas, 'assets/sculpture/portrait.jpg'));
