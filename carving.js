@@ -1,3 +1,4 @@
+import { sandGrain, sandHeight, sandLighting } from './sand-relief.js';
 import { loadProfiles } from './landscape.js?v=25';
 
 // Centerlines in each glyph's ink bounds. Each pair is x,y on a 0–9
@@ -216,14 +217,7 @@ function makeRelief({date,company,lines,role,words}, width, height, surface) {
     }
   }
   // Fractured edges and piles of grains form a continuous height field.
-  const noise=Float32Array.from({length:65536},()=>random()-.5);
-  const sample=(x,y)=>noise[(x&255)+((y&255)<<8)];
-  function grit(x,y) {
-    const a=Math.floor(x),b=Math.floor(y);
-    const u=x-a,v=y-b;
-    return (1-v)*((1-u)*sample(a,b)+u*sample(a+1,b))+
-           v*((1-u)*sample(a,b+1)+u*sample(a+1,b+1));
-  }
+  const grit=sandGrain(random);
   const field=new Float32Array(length);
   const grains=new Float32Array(length);
   const signed=new Float32Array(length);
@@ -240,13 +234,7 @@ function makeRelief({date,company,lines,role,words}, width, height, surface) {
     const edge=(mask[i*4+3]>127 ? 1:-1)*distance[i]/scale+rough*(small ? .56 : 1);
     const pressure=Math.min(1.63,Math.max(small ? .92 : .60,1.22-.32*x/1000+.91*packed+.86*downhill));
     signed[i]=edge;
-    const depth=Math.min(10,Math.max(0,edge+.75))*pressure;
-    const bank=Math.max(0,1-Math.abs(edge+2.6)/(7.4+3.6*packed));
-    const loose=bank*bank*(1.85+3.25*clod+2.5*chip+1.66*individual);
-    const spill=Math.max(0,1-Math.abs(edge+7)/20);
-    const gravel=spill*Math.max(0,chip+.69*clod+individual*.69+.34*downhill-.28)*4.35;
-    const crumbs=individual>.412 && clod>.06 && edge<-6 ? spill*1.9 : 0;
-    field[i]=(loose*pressure+gravel+crumbs)*(small ? .44 : .92)-depth*(1.06+.19*clod)+.24*individual;
+    field[i]=sandHeight(edge,pressure,chip,clod,individual,packed,downhill,small);
     grains[i]=.65*individual+.35*chip;
   }
   mask.fill(0);
@@ -257,36 +245,12 @@ function makeRelief({date,company,lines,role,words}, width, height, surface) {
   });
   const slopes=Float32Array.from({length:width},(_,x)=>
     surface.slope+(curve(x/scale+12)-curve(x/scale-12))/24);
-  const step=Math.max(1,Math.round(scale*1.15));
   const reach=Math.ceil(13*scale)*width;
-  const rays=[1.5,3,5,8,12,17].map(r=>[Math.round(.85*r*scale)-width*Math.round(.53*r*scale),r]);
+  const shade=sandLighting(width,scale);
   for(let i=reach;i<length-reach;i++) {
     if(distance[i]>27*scale) continue;
-    const z=field[i],edge=signed[i],grain=grains[i];
-    // Trace up the light vector toward the tree. Expelled grains shade the
-    // sand behind them, including outside the actual silhouette of a letter.
-    let horizon=0;
-    for(const [offset,r] of rays) horizon=Math.max(horizon,(field[i+offset]-z)/r);
-    const tx=(field[i+step]-field[i-step])*scale/(2*step);
-    const ty=(field[i+step*width]-field[i-step*width])*scale/(2*step);
-    // Perturb the local dune normal by the bevel gradient. Subtract the
-    // uncut surface response so highlights blend into the ground.
-    const slope=slopes[i%width];
-    const bankY=.12-.15*i/length;
-    const base=(.66-.85*slope+.53*bankY)/Math.hypot(1,slope,bankY);
-    const diffuse=(.66-.85*(tx+slope)+.53*(ty+bankY))/Math.hypot(1,tx+slope,ty+bankY);
-    const sun=Math.max(0,Math.min(1,(.96-horizon)*2.25));
-    const shelter=Math.max(0,Math.min(1,-z*.16));
-    const thickness=Math.max(0,Math.min(1,(edge+25)/19));
-    const small=i<top || i>bottom;
-    const occlusion=Math.min(1,Math.max(0,edge+.7))*(.68+.48*shelter);
-    const light=(Math.max(0,diffuse)*sun-base)*.86-.21*shelter+.13*grain
-      -occlusion*(small ? .285 : .088);
-    const highlight=light>0;
-    mask[4*i]=highlight?255:42;
-    mask[4*i+1]=highlight?230:23;
-    mask[4*i+2]=highlight?179:14;
-    mask[4*i+3]=Math.abs(light)*(highlight?390:289)*thickness;
+    const edge=signed[i],grain=grains[i];
+    shade(mask,field,i,edge,grain,slopes[i%width],.12-.15*i/length,i<top || i>bottom);
     if(!mask[i*4+3]) continue;
     const x=i%width, y=Math.floor(i/width);
     const t=Math.min(.996,arrival[i]+.00019*travel[i]/scale);

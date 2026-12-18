@@ -90,17 +90,19 @@ canvas:not(.live) { visibility:hidden }
 .canopy { background: url("assets/scene/tree.webp?v=24") center / 100% 100% no-repeat }
 .canopy:has(#tree.live) { background-image: none }
 .sculpture {
+  --lift:.32;
   display: block;
   position: absolute;
   width: var(--diameter);
   height: var(--diameter);
   left: var(--center-x);
-  top: var(--center-y);
+  top: calc(var(--center-y) - var(--lift)*var(--diameter)*var(--carrying,0));
   transform: translate(-50%, -50%);
   border-radius: 50%;
   -webkit-tap-highlight-color: transparent;
 }
 .sculpture::before {
+  opacity:calc(1 - var(--carrying,0));
   content: "";
   position: absolute;
   width: 135%;
@@ -120,8 +122,10 @@ canvas:not(.live) { visibility:hidden }
   top: -52.5%;
   transition: transform .5s ease;
 }
+.sculpture:has(.carried:not([hidden])) { --carrying:1 }
+#object, #still.carried { height:245%; transform-origin:50% 41.84% }
 @media (hover: hover) and (prefers-reduced-motion: no-preference) {
-  .sculpture:hover > * { transform: scale(1.035) }
+  .sculpture:hover > * { transform: scale(calc(1.035 - .035*var(--carrying,0))) }
 }
 .story {
   position: absolute;
@@ -234,6 +238,7 @@ figcaption span { margin-left: auto }
   .story { width: 43vw; left: 24%; top: 78% }
 }
 @media (aspect-ratio < 4/5) {
+  .sculpture { --lift:.50 }
   .stage {
     --diameter: min(42vw, 23dvh);
     --center-x: 58%;

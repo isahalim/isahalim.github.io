@@ -1,4 +1,6 @@
 import * as THREE from './vendor/three.module.js';
+import { loadProfiles } from './landscape.js?v=25';
+import { loadCarrier, createCarrier, carrierVertex, carrierFragment } from './carrier.js?v=41';
 
 import { sandstone, gritShader, mineralShader, sandstoneNoise, erode, subdivideLattice } from './weathering.js?v=24';
 
@@ -45,6 +47,9 @@ const terrain = /* glsl */ `
 `;
 
 const surfaceVertex = deformation + terrain + /* glsl */ `
+  #ifdef CARRIER
+    ${carrierVertex}
+  #endif
   varying vec3 local, N, lens;
   varying float occlusion;
   uniform float transition;
@@ -68,6 +73,9 @@ const surfaceVertex = deformation + terrain + /* glsl */ `
     vec3 p = position;
     vec3 n = normal;
     occlusion = 1.;
+    #ifdef CARRIER
+      shapeCarrier(p,n);
+    #endif
     #ifdef ORB
       p = body(position);
       vec3 axis = abs(n.y) > .85 ? vec3(1,0,0) : vec3(0,1,0);
@@ -125,6 +133,9 @@ const surfaceFragment = terrain + /* glsl */ `
   uniform sampler2D photo;
 
   ${mineralShader}
+  #ifdef CARRIER
+    ${carrierFragment}
+  #endif
   float beam(float d, float width) {
     return exp(-abs(d)/width);
   }
@@ -256,6 +267,9 @@ const surfaceFragment = terrain + /* glsl */ `
     float backLight = max(0.,dot(n,normalize(vec3(.80,.53,-.16))));
     color += vec3(.12,.50,.90)*backLight*backLight*(.70+.07*cos(time*1.86));
     color += vec3(.13,.064,.034)*max(0.,-n.y);
+    #ifdef CARRIER
+      shadeCarrier(color,lens,grain);
+    #endif
     // Roll off the highlights without flattening the shadow side.
     vec3 peak = max(color-.77,0.);
     color = min(color,vec3(.77)) + .23*(1.-exp(-peak/.23));
@@ -383,7 +397,7 @@ function sand(mesh, uniforms, kind, count) {
     defines: {[kind]: 1},
     vertexShader: deformation + /* glsl */ `
       attribute vec4 seed;
-      uniform float pointScale, unfold, phase, globe, wind;
+      uniform float pointScale, unfold, phase, globe, wind, progress;
       uniform mat4 poses[17];
       varying vec4 color;
       varying vec2 facet;
@@ -455,7 +469,8 @@ function sand(mesh, uniforms, kind, count) {
         float breeze = .24+.09*sin(1.2*birth)+.054*sin(3.*birth+p.y);
         p.x += wind*drop*breeze*(.63-.33*traits.x);
         gl_Position = projectionMatrix*p;
-        float fade = (1.-smoothstep(.77,1.,-gl_Position.y))*(1.-smoothstep(.76,1.,age));
+        float floorDepth=mix(2.05,2.38,1.-smoothstep(.02,.64,min(progress,4.-progress)));
+        float fade = (1.-smoothstep(.77,1.,-p.y/floorDepth))*(1.-smoothstep(.76,1.,age));
         float visibility = opacity*fade*smoothstep(0.,.065,elapsed);
         gl_PointSize = max(1.,pointScale*radius*(1.+.21*smoothstep(.36,1.,flow)));
         vec3 mineral = mix(vec3(.48,.31,.18),vec3(1.09,.91,.64),traits.y);
@@ -640,13 +655,13 @@ function sunburst(material) {
 export async function createSculpture(canvas, portraitURL) {
   const renderer = new THREE.WebGLRenderer({canvas, alpha:true, antialias:true});
   const scene = new THREE.Scene();
-  const camera = new THREE.OrthographicCamera(-2.05,2.05,2.05,-2.05,.1,20);
+  const camera = new THREE.OrthographicCamera(-2.05,2.05,2.05,-2.85,.1,20);
   camera.position.z = 5;
   const loader = new THREE.TextureLoader();
-  const [photo, land, geo] = await Promise.all([
+  const [photo, land, geo, rig, profiles] = await Promise.all([
     loader.loadAsync(portraitURL),
     loader.loadAsync(new URL('./assets/sculpture/land.png',import.meta.url).href),
-    loadTesseract()
+    loadTesseract(), loadCarrier(), loadProfiles().catch(()=>null)
   ]);
   land.wrapS = THREE.RepeatWrapping;
   const uniforms = {
@@ -683,24 +698,29 @@ export async function createSculpture(canvas, portraitURL) {
   const turn = new THREE.Quaternion();
   const spray = spinSpray(uniforms,turnAxis);
   scene.add(group,spray.points);
+  const carrierMaterial=material(sandstone,{CARRIER:1});
+  carrierMaterial.side=THREE.DoubleSide;
+  const carry=createCarrier(scene,canvas,carrierMaterial,gritShader,rig,profiles);
   const smooth = THREE.MathUtils.smoothstep;
   let lastRender = 0;
   const core = new THREE.Matrix4(), inverseCore = new THREE.Matrix4();
 
   return {
     resize(width,height,dpr) {
+      carry.resize();
       renderer.setPixelRatio(dpr);
       renderer.setSize(width,height,false);
+      const span=width*dpr;
       // At phone sizes many points land on the same pixel. Draw a subset of
       // the shuffled packets rather than shading invisible overlapping grains.
-      const coverage = Math.min(1,Math.max(.57,height*dpr/900));
+      const coverage = Math.min(1,Math.max(.57,span/900));
       group.traverse(child => {
         if (child.isPoints) {
           const geometry = child.geometry;
           geometry.setDrawRange(0,Math.round(geometry.attributes.position.count*coverage));
         }
       });
-      uniforms.pointScale.value = Math.max(.65, height*dpr/920);
+      uniforms.pointScale.value = Math.max(.65, span/920);
     },
     render(time,progress,x=0,y=0,cue) {
       uniforms.wind.value = cue?.breeze ?? -1;
@@ -716,13 +736,15 @@ export async function createSculpture(canvas, portraitURL) {
       if (time === 0 || lastRender === 0) uniforms.longitude.value = -.18;
       uniforms.longitude.value += .019*(time-lastRender)*globe;
       lastRender = time;
-      group.position.y = .027*Math.sin(time*1.17);
+      const free=smooth(Math.min(progress,4-progress),.02,.58);
+      group.position.y = free*.027*Math.sin(time*1.17);
       group.rotation.set(y*.09,x*.15,0);
       // One full turn per crossing. Integer stages always recover the
       // resting orientation, even after a fast reversal or skipped stage.
       const fraction = progress%1;
       const angle = (Math.floor(progress)+smooth(fraction,0,1))*2*Math.PI;
       group.quaternion.multiply(turn.setFromAxisAngle(turnAxis,angle));
+      carry.update(group,time,progress);
       spray.advance(time,angle,.79-.14*globe-.19*unfold);
       orb.geometry = globe>0 ? relief : sphere;
       orb.scale.setScalar((1.-.195*globe)*(1.-smooth(unfold,.07,.73)));

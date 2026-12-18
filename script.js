@@ -17,6 +17,13 @@ let progress = 0;
 let speed = 0;
 let windDirection = -1, breeze = -1, drift = 0;
 
+function showStill(index) {
+  const still = $('#still');
+  still.classList.toggle('carried', index === 0);
+  still.src = 'assets/stills/' + index + '.webp?v=' + (index === 0 ? 41 : 25);
+  still.hidden = false;
+}
+
 function select(index) {
   if (index === active) return;
   entries[active].hidden = true;
@@ -25,7 +32,7 @@ function select(index) {
   entry.hidden = false;
   $('#object-link').href = entry.dataset.url;
   $('#object-link').ariaLabel = entry.dataset.linkLabel;
-  if (!$('#still').hidden) $('#still').src = 'assets/stills/' + index + '.webp?v=25';
+  if (!$('#still').hidden) showStill(index);
 }
 
 // Commit one stop per gesture, and animate only the scene. Native smooth
@@ -268,8 +275,8 @@ async function mount(canvas, factory) {
       canvas.classList.remove('live');
       layers.delete(canvas);
       if (canvas.id === 'object') {
-        $('#still').src = 'assets/stills/' + active + '.webp?v=25';
-        $('#still').hidden = false;
+        canvas.parentElement.style.removeProperty('--carrying');
+        showStill(active);
       }
     }, { once: true });
     canvas.addEventListener('webglcontextrestored', () => mount(canvas, factory), { once: true });
@@ -416,5 +423,5 @@ progress = target;
 select(Math.round(progress));
 mount($('#landscape'), async canvas => (await import('./landscape.js?v=25')).createLandscape(canvas));
 mount($('#tree'), async canvas => (await import('./tree.js?v=34')).createTree(canvas, degree));
-mount($('#carving'), async canvas => (await import('./carving.js?v=37')).createCarving(canvas, entries));
-mount($('#object'), async canvas => (await import('./sculptures.js?v=25')).createSculpture(canvas, 'assets/sculpture/portrait.jpg'));
+mount($('#carving'), async canvas => (await import('./carving.js?v=41')).createCarving(canvas, entries));
+mount($('#object'), async canvas => (await import('./sculptures.js?v=41')).createSculpture(canvas, 'assets/sculpture/portrait.jpg'));
