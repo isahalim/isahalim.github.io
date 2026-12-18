@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-font="dune">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -14,9 +14,10 @@
     const options = new URLSearchParams(location.search);
     document.documentElement.dataset.terrain = options.get('terrain') === 'photo' ? 'photo' : 'blender';
     document.documentElement.dataset.mist = options.get('mist') === 'high' ? 'high' : 'low';
+    if (options.get('font') === 'original') document.documentElement.dataset.font = 'original';
   </script>
-  <link rel="stylesheet" href="styles.css?v=38">
-  <script type="module" src="script.js?v=41"></script>
+  <link rel="stylesheet" href="styles.css?v=41">
+  <script type="module" src="script.js?v=46"></script>
 </head>
 <body>
   <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">

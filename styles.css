@@ -4,6 +4,12 @@
   font-weight: 400;
   font-display: swap;
 }
+@font-face {
+  font-family: "Dune Rise";
+  src: url("assets/fonts/Dune_Rise.ttf") format("truetype");
+  font-weight: 400;
+  font-display: swap;
+}
 :root {
   color-scheme: dark;
   --ink: #000;
@@ -12,12 +18,14 @@
   --dim: #b9ccda;
   --line: rgb(205 234 255 / 29%);
   --margin: max(4.25vw, env(safe-area-inset-left));
-  font: 400 100%/1.5 Camaufalge, sans-serif;
+  --portfolio-font: Camaufalge, sans-serif;
+  font: 400 100%/1.5 var(--portfolio-font);
   background: var(--ink);
   color: var(--light);
   overscroll-behavior-y: none;
   scrollbar-width: none;
 }
+html[data-font="dune"] { --portfolio-font: "Dune Rise", Camaufalge, sans-serif }
 ::-webkit-scrollbar { display: none }
 * { box-sizing: border-box }
 body, h1, h2, p, figure { margin: 0 }
@@ -75,6 +83,7 @@ canvas:not(.live) { visibility:hidden }
   justify-items:center;
   gap:.36em;
   text-align:center;
+  font-family:Camaufalge, sans-serif;
   font-size:min(1.6vw,3dvh);
   color:#53d6c3;
   text-shadow:0 0 10px #0ecaa590;
@@ -149,6 +158,8 @@ canvas:not(.live) { visibility:hidden }
   font-size: min(1.6vw,3dvh);
 }
 .story article[hidden] { display: none }
+html[data-font="dune"] .story article { font-size:min(.88vw,1.65dvh) }
+html[data-font="dune"] .story .date { font-size:1.15em }
 .story:has(.live, .loading) article { color:transparent; text-shadow:none }
 #squoosh { pointer-events:auto }
 .story:has(.live, .loading) #squoosh:not(.carved) { visibility:hidden }
@@ -164,6 +175,7 @@ canvas:not(.live) { visibility:hidden }
   outline-color:var(--water);
 }
 .story h1, .story h2 { font-size: 2em; font-weight: 400; line-height: 1.05; margin: .18em 0 }
+html[data-font="dune"] .story :is(h1,h2) { font-size:2.47em }
 .links, .links a { display: flex; align-items: center }
 .repository { display: grid; place-items: center; width: 44px; height: 44px; font-size: 1.28rem; margin: 0 .7rem 0 auto }
 .links a, .repository { transition: color .24s; min-height: 44px }
@@ -251,7 +263,9 @@ figcaption span { margin-left: auto }
   .canopy { background-image: url("assets/scene/tree-mobile.webp?v=24") }
   .story { top: 80%; left: 41%; width: min(77vw, 67dvh); transform: translate(-50%, -50%) rotate(var(--slope, -6deg)) skewX(-10deg) }
   .story article { font-size: 3.7vw }
+  html[data-font="dune"] .story article { font-size:2.035vw }
   .sheet-header { padding-block: 1rem }
+  html[data-font="dune"] .sheet-header h2 { font-size: clamp(1.1rem, 5.5vw, 2rem) }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::after, *::before { transition: none !important }

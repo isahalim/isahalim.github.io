@@ -422,6 +422,6 @@ readScroll();
 progress = target;
 select(Math.round(progress));
 mount($('#landscape'), async canvas => (await import('./landscape.js?v=25')).createLandscape(canvas));
-mount($('#tree'), async canvas => (await import('./tree.js?v=34')).createTree(canvas, degree));
-mount($('#carving'), async canvas => (await import('./carving.js?v=41')).createCarving(canvas, entries));
+mount($('#tree'), async canvas => (await import('./tree.js?v=39')).createTree(canvas, degree));
+mount($('#carving'), async canvas => (await import('./carving.js?v=43')).createCarving(canvas, entries));
 mount($('#object'), async canvas => (await import('./sculptures.js?v=41')).createSculpture(canvas, 'assets/sculpture/portrait.jpg'));

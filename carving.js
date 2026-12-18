@@ -51,7 +51,7 @@ function projectDune(canvas, profile, width) {
 
 // Each inscription is a small height field. The transparent relief lets the
 // changing light and grain of the dune show through the cut and its banks.
-function makeRelief({date,company,lines,role,words}, width, height, surface) {
+function makeRelief({date,company,lines,role,words}, width, height, surface, dune) {
   const tile = typeof document==='undefined' ? new OffscreenCanvas(width,height) : document.createElement('canvas');
   tile.width = width;
   tile.height = height;
@@ -108,7 +108,7 @@ function makeRelief({date,company,lines,role,words}, width, height, surface) {
   function cutLine(text,size,y,tilt,x,begin,end) {
     const start=random()*6.28;
     ctx.save();
-    ctx.font = size+'px Camaufalge';
+    ctx.font = size+(dune ? 'px "Dune Rise", Camaufalge':'px Camaufalge');
     // Leave irregular gaps where the hand lifts between letters. Make
     // word breaks wider than even the largest gap within a word.
     const advance = Array.from(text, char => {
@@ -128,7 +128,7 @@ function makeRelief({date,company,lines,role,words}, width, height, surface) {
       const bend=Math.sin(start+walked*.008);
       const lean=Math.cos(start+walked*.008);
       const pressure=.91+.21*bend+.38*(random()-.5);
-      ctx.lineWidth = (size<80 ? 2.64 : 1.8)+size*.053*pressure;
+      ctx.lineWidth = (size<80 ? 2.64 : 1.8)+size*(dune ? .018 : .053)*pressure;
       if(text[i]==='@') ctx.lineWidth*=.56;
       const wander = size<80 ? .175 : .216;
       const u=x+walked*fit;
@@ -137,7 +137,7 @@ function makeRelief({date,company,lines,role,words}, width, height, surface) {
       ctx.rotate(tangent+lean*.071+(random()-.5)*.312);
       ctx.transform(.925+random()*.127,0,(random()-.5)*.132,.87+random()*.22,0,0);
       ctx.scale(1,1-.34*tangent+.075*(y/480-.5));
-      const liftDot=text[i]==='i' && (text===company || text===words);
+      const liftDot=!dune && text[i]==='i' && (text===company || text===words);
       const dotLift=liftDot ? size*(text===company ? .23 : .18) : 0;
       if(text[i]!==' ') trace(text[i],begin+(end-begin)*walked/lineWidth,
         (end-begin)*.97*advance[i]/lineWidth,dotLift);
@@ -161,26 +161,32 @@ function makeRelief({date,company,lines,role,words}, width, height, surface) {
     return lineWidth*fit;
   }
   const two = lines.length>1;
+  // Dune Rise has much wider letters and full-height lowercase glyphs.
+  // Size the inscriptions against Camaufalge's original visual hierarchy.
+  const dateSize=dune ? 34 : 54;
+  const titleScale=dune ? .68 : 1;
+  const detailScale=dune ? .55 : 1;
   const tilt=-.052+random()*.105, dateX=103+random()*78;
-  const dateWidth=cutLine(date,54,two||words?80:115,tilt,dateX,0,company ? .042 : .135);
+  const dateY=two||words ? (dune ? 88 : 80) : 115;
+  const dateWidth=cutLine(date,dateSize,dateY,tilt,dateX,0,company ? .042 : .135);
   let link;
   if(company) {
     // Keep the name and tagline's hand-drawn offsets unchanged.
     const seed=state;
     const x=dateX+dateWidth+24;
-    const y=80+(x-dateX)*Math.sin(tilt);
-    const span=cutLine(company,54,y,tilt,x,.046,.135);
-    link={x,y:y+curve(x+span/2)+span*Math.sin(tilt)/2-16,span};
+    const y=dateY+(x-dateX)*Math.sin(tilt);
+    const span=cutLine(company,dateSize,y,tilt,x,.046,.135);
+    link={x,y:y+curve(x+span/2)+span*Math.sin(tilt)/2-dateSize*16/54,span};
     state=seed;
   }
   const start=.145;
   const span=((two ? .662 : words ? .445 : .59)-start)/lines.length;
-  lines.forEach((line,i)=>cutLine(line,two?104:134,(two?200:words?221:268)+i*109,
+  lines.forEach((line,i)=>cutLine(line,(two?104:134)*titleScale,(two?200:words?221:268)+i*109,
     i?-.032:.016,43+random()*31+i*48,start+i*span,start+(i+1)*span-.008));
   if(words) {
-    cutLine(role,61,316,-.024,65,.456,.724);
-    cutLine(words,55,411,-.017,91,.734,.993);
-  } else cutLine(role,59,two?411:386,-.041+random()*.048,66+random()*56,two ? .675 : .604,.993);
+    cutLine(role,61*detailScale,316,-.024,65,.456,.724);
+    cutLine(words,55*detailScale,411,-.017,91,.734,.993);
+  } else cutLine(role,59*detailScale,two?411:386,-.041+random()*.048,66+random()*56,two ? .675 : .604,.993);
   ctx.resetTransform();
 
   const pixels = ctx.getImageData(0,0,width,height);
@@ -310,11 +316,15 @@ function prepare({pixels,link,flecks,samples,release,clearAt,pockets}) {
 // Rasterize the remaining inscriptions off the animation thread. The same
 // module can still build one synchronously on first paint or in older browsers.
 if (typeof document==='undefined' && typeof self!=='undefined') {
-  self.onmessage=async ({data:{items,width,height,surface}})=>{
+  self.onmessage=async ({data:{items,width,height,surface,dune}})=>{
     const font=new FontFace('Camaufalge','url('+new URL('./assets/fonts/Camaufalge.woff2',import.meta.url)+')');
     self.fonts.add(await font.load());
+    if(dune) {
+      const displayFont=new FontFace('Dune Rise','url('+new URL('./assets/fonts/Dune_Rise.ttf',import.meta.url)+')');
+      self.fonts.add(await displayFont.load());
+    }
     for (const {entry,index} of items) {
-      const tile=makeRelief(entry,width,height,surface);
+      const tile=makeRelief(entry,width,height,surface,dune);
       self.postMessage({tile,index},[tile.pixels.data.buffer,tile.samples.buffer,tile.release.buffer,tile.clearAt.buffer,tile.pockets.buffer]);
     }
     self.close();
@@ -322,7 +332,9 @@ if (typeof document==='undefined' && typeof self!=='undefined') {
 }
 
 export async function createCarving(canvas, entries) {
+  const dune=document.documentElement.dataset.font==='dune';
   await document.fonts.load('64px Camaufalge');
+  if(dune) await document.fonts.load('64px "Dune Rise"');
   const ctx=canvas.getContext('2d');
   if (!ctx) throw new Error('Carving requires a canvas');
   const cache=new Map();
@@ -345,7 +357,7 @@ export async function createCarving(canvas, entries) {
       };
       job.onerror=event=>{ event.preventDefault(); job.terminate(); };
       const items=labels.map((entry,index)=>({entry,index})).filter(({index})=>!cache.has(index));
-      job.postMessage({items,width,height,surface});
+      job.postMessage({items,width,height,surface,dune});
     } catch {
       // Workers may be disabled by the host's content security policy.
     }
@@ -376,7 +388,7 @@ export async function createCarving(canvas, entries) {
       lastAmount=written;
       lastWind=gust;
       if(!cache.has(index)) {
-        cache.set(index,prepare(makeRelief(labels[index],width,height,surface)));
+        cache.set(index,prepare(makeRelief(labels[index],width,height,surface,dune)));
         if(cache.size===1) preload(width,height);
       }
       const {pixels,link,expose,flecks}=cache.get(index);
