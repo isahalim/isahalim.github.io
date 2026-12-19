@@ -1,8 +1,12 @@
 import * as THREE from './vendor/three.module.js';
 import { loadProfiles } from './landscape.js?v=25';
-import { loadCarrier, createCarrier, carrierVertex, carrierFragment } from './carrier.js?v=41';
 
 import { sandstone, gritShader, mineralShader, sandstoneNoise, erode, subdivideLattice } from './weathering.js?v=24';
+
+// Only import the selected opening. The other rig, textures and shader
+// sources never enter this page's module graph.
+const useNavigator = document.documentElement.dataset.navigator === '1';
+const opening = useNavigator ? await import('./navigator.js?v=4') : await import('./carrier.js?v=41');
 
 // GLSL port of OmniDynamics' heroFractalSpherePosition. Use the very same
 // displacement for the glass, its embedded photograph, and grain emitters.
@@ -47,8 +51,8 @@ const terrain = /* glsl */ `
 `;
 
 const surfaceVertex = deformation + terrain + /* glsl */ `
-  #ifdef CARRIER
-    ${carrierVertex}
+  #if defined(CARRIER) || defined(NAVIGATOR)
+    ${opening.carrierVertex ?? opening.navigatorVertex}
   #endif
   varying vec3 local, N, lens;
   varying float occlusion;
@@ -75,6 +79,8 @@ const surfaceVertex = deformation + terrain + /* glsl */ `
     occlusion = 1.;
     #ifdef CARRIER
       shapeCarrier(p,n);
+    #elif defined(NAVIGATOR)
+      shapeNavigator(p,n);
     #endif
     #ifdef ORB
       p = body(position);
@@ -133,9 +139,10 @@ const surfaceFragment = terrain + /* glsl */ `
   uniform sampler2D photo;
 
   ${mineralShader}
-  #ifdef CARRIER
-    ${carrierFragment}
+  #if defined(CARRIER) || defined(NAVIGATOR)
+    ${opening.carrierFragment ?? opening.navigatorFragment}
   #endif
+  #ifdef PORTRAIT_ORB
   float beam(float d, float width) {
     return exp(-abs(d)/width);
   }
@@ -179,8 +186,13 @@ const surfaceFragment = terrain + /* glsl */ `
     return c;
   }
 
+  #endif
   void main() {
     vec3 n = normalize(N);
+    #ifdef NAVIGATOR
+      if(!gl_FrontFacing) n=-n;
+      float thread=inlay();
+    #endif
     vec3 tint = pigment;
     // Warp the fracture field at three scales. Sparse patches of the
     // boundary between competing noise channels form branching fissures.
@@ -204,6 +216,10 @@ const surfaceFragment = terrain + /* glsl */ `
     #endif
     float relief = .024*(patchNoise.r-.5) + .013*(lumps.x-.5) +
                    .005*(pebbles.g-.5) + .0016*(gritFine.b-.5) - .011*cavity;
+    #ifdef NAVIGATOR
+      relief=.53*relief+.005*thread;
+      cavity*=.74;
+    #endif
     // Surface gradient in view space. Tilt the normal toward exposed grains
     // and catch light on the lips of the pits independently of face angle.
     vec3 dx = dFdx(eyePosition), dy = dFdy(eyePosition);
@@ -245,7 +261,7 @@ const surfaceFragment = terrain + /* glsl */ `
     color += vec3(.99,.84,.59)*pow(rim,4.)*.065;
     color *= mix(.24,1.,occlusion)*shadow;
     color += glint*vec3(.92,.86,.75)*(.15+.48*diffuse);
-    #ifdef ORB
+    #ifdef PORTRAIT_ORB
       if (glass > 0.) {
         // Sand accumulates over the crown, shoulders and base. A grain-scale
         // breakup below the larger deposits leaves gaps into the glass.
@@ -269,6 +285,8 @@ const surfaceFragment = terrain + /* glsl */ `
     color += vec3(.13,.064,.034)*max(0.,-n.y);
     #ifdef CARRIER
       shadeCarrier(color,lens,grain);
+    #elif defined(NAVIGATOR)
+      shadeNavigator(color,lens,grain,thread,n);
     #endif
     // Roll off the highlights without flattening the shadow side.
     vec3 peak = max(color-.77,0.);
@@ -591,11 +609,12 @@ function spinSpray(uniforms, axis) {
   function advance(now,angle,radius) {
     const dt = now-lastTime;
     if (dt>0 && dt<=.2) {
-      const speed = THREE.MathUtils.clamp((angle-lastAngle)/(dt*6),-1,1);
+      const delta = useNavigator ? Math.atan2(Math.sin(angle-lastAngle),Math.cos(angle-lastAngle)) : angle-lastAngle;
+      const speed = THREE.MathUtils.clamp(delta/(dt*6),-1,1);
       for (let step=Math.floor(lastTime*frequency)+1; step<=now*frequency; step++) {
         const birth = step/frequency;
         const f = (birth-lastTime)/dt;
-        history[step%samples].set(birth, THREE.MathUtils.lerp(lastAngle,angle,f),
+        history[step%samples].set(birth, lastAngle+delta*f,
           speed, THREE.MathUtils.lerp(lastRadius,radius,f));
         if (speed!==0) activeUntil = birth+.89;
       }
@@ -652,16 +671,16 @@ function sunburst(material) {
   return new THREE.Mesh(erode(casting,.0034), material);
 }
 
-export async function createSculpture(canvas, portraitURL) {
+export async function createSculpture(canvas) {
   const renderer = new THREE.WebGLRenderer({canvas, alpha:true, antialias:true});
   const scene = new THREE.Scene();
   const camera = new THREE.OrthographicCamera(-2.05,2.05,2.05,-2.85,.1,20);
   camera.position.z = 5;
   const loader = new THREE.TextureLoader();
   const [photo, land, geo, rig, profiles] = await Promise.all([
-    loader.loadAsync(portraitURL),
+    useNavigator ? null : loader.loadAsync('assets/sculpture/portrait.jpg'),
     loader.loadAsync(new URL('./assets/sculpture/land.png',import.meta.url).href),
-    loadTesseract(), loadCarrier(), loadProfiles().catch(()=>null)
+    loadTesseract(), useNavigator ? opening.loadFace() : opening.loadCarrier(), loadProfiles().catch(()=>null)
   ]);
   land.wrapS = THREE.RepeatWrapping;
   const uniforms = {
@@ -677,7 +696,7 @@ export async function createSculpture(canvas, portraitURL) {
   }
   const sphere = new THREE.SphereGeometry(1,144,90);
   const relief = new THREE.SphereGeometry(1,336,192);
-  const orb = new THREE.Mesh(sphere,material(sandstone,{ORB:1}));
+  const orb = new THREE.Mesh(sphere,material(sandstone,useNavigator ? {ORB:1} : {ORB:1,PORTRAIT_ORB:1}));
   const cube = new THREE.Mesh(geo,material(sandstone,{TESSERACT:1}));
   const sandMaterial = material(sandstone,{ACCESSORY:1});
   const ring = sunburst(sandMaterial);
@@ -696,18 +715,24 @@ export async function createSculpture(canvas, portraitURL) {
   group.add(orb,cube,ring);
   const turnAxis = new THREE.Vector3(-.26,.89,.38).normalize();
   const turn = new THREE.Quaternion();
+  const pivot = turnAxis.clone();
   const spray = spinSpray(uniforms,turnAxis);
   scene.add(group,spray.points);
-  const carrierMaterial=material(sandstone,{CARRIER:1});
-  carrierMaterial.side=THREE.DoubleSide;
-  const carry=createCarrier(scene,canvas,carrierMaterial,gritShader,rig,profiles);
+  let figure;
+  if (useNavigator) {
+    figure=opening.createNavigator(scene,canvas,profiles,rig,uniforms,material);
+  } else {
+    const carrierMaterial=material(sandstone,{CARRIER:1});
+    carrierMaterial.side=THREE.DoubleSide;
+    figure=opening.createCarrier(scene,canvas,carrierMaterial,gritShader,rig,profiles);
+  }
   const smooth = THREE.MathUtils.smoothstep;
   let lastRender = 0;
   const core = new THREE.Matrix4(), inverseCore = new THREE.Matrix4();
 
   return {
     resize(width,height,dpr) {
-      carry.resize();
+      figure.resize();
       renderer.setPixelRatio(dpr);
       renderer.setSize(width,height,false);
       const span=width*dpr;
@@ -725,31 +750,36 @@ export async function createSculpture(canvas, portraitURL) {
     render(time,progress,x=0,y=0,cue) {
       uniforms.wind.value = cue?.breeze ?? -1;
       const globe = 1.-smooth(Math.abs(progress-1),.03,.79);
-      const unfold = smooth(progress,2.14,2.91)*(1.-smooth(progress,3.09,3.86));
+      const fold = useNavigator ? smooth(progress,3.04,3.59) : smooth(progress,3.09,3.86);
+      const unfold = smooth(progress,2.14,2.91)*(1.-fold);
       uniforms.transition.value = Math.pow(Math.sin(Math.PI*(progress%1)),2.);
       uniforms.time.value = time;
       uniforms.progress.value = progress;
-      uniforms.glass.value = 1.-smooth(progress,.07,.78)+smooth(progress,3.38,3.94);
+      if (!useNavigator) uniforms.glass.value = 1.-smooth(progress,.07,.78)+smooth(progress,3.38,3.94);
       uniforms.globe.value = globe;
       uniforms.unfold.value = unfold;
       // Keep the final material orientation as the globe morphs away.
       if (time === 0 || lastRender === 0) uniforms.longitude.value = -.18;
       uniforms.longitude.value += .019*(time-lastRender)*globe;
       lastRender = time;
-      const free=smooth(Math.min(progress,4-progress),.02,.58);
+      const distance=Math.min(progress,4-progress);
+      const free=smooth(distance,.02,.58);
       group.position.y = free*.027*Math.sin(time*1.17);
-      group.rotation.set(y*.09,x*.15,0);
-      // One full turn per crossing. Integer stages always recover the
-      // resting orientation, even after a fast reversal or skipped stage.
-      const fraction = progress%1;
-      const angle = (Math.floor(progress)+smooth(fraction,0,1))*2*Math.PI;
-      group.quaternion.multiply(turn.setFromAxisAngle(turnAxis,angle));
-      carry.update(group,time,progress);
-      spray.advance(time,angle,.79-.14*globe-.19*unfold);
+      const follow=useNavigator ? free : 1;
+      group.rotation.set(y*.09*follow,x*.15*follow,0);
+      // Start the Navigator's spin upright, tilting into the orbital axis
+      // as the robe rounds into the core. Each crossing is one full turn.
+      const fraction=smooth(progress%1,0,1);
+      const lead=useNavigator && distance<1 ? (progress<1 ? .72 : -.72) : 0;
+      const angle=(Math.floor(progress)+fraction+lead*fraction*(1-fraction))*2*Math.PI;
+      if (useNavigator) pivot.set(0,1,0).lerp(turnAxis,smooth(distance,.19,.54)).normalize();
+      group.quaternion.multiply(turn.setFromAxisAngle(pivot,angle));
+      figure.update(group,time,progress,x,y,cue);
+      spray.advance(time,angle,(.79-.14*globe-.19*unfold)*Math.max(.01,group.scale.x));
       orb.geometry = globe>0 ? relief : sphere;
       orb.scale.setScalar((1.-.195*globe)*(1.-smooth(unfold,.07,.73)));
       orb.visible = unfold < .73;
-      orb.rotation.y = (1.-uniforms.glass.value)*.36*Math.sin(.46*time);
+      orb.rotation.y = (useNavigator ? group.scale.x : 1.-uniforms.glass.value)*.36*Math.sin(.46*time);
       cube.visible = unfold > 0.;
       cube.scale.setScalar(1.29);
       cube.rotation.set(.46+.21*Math.sin(time*.38),.71+time*.29,-.16+.2*Math.cos(time*.41));

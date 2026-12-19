@@ -9,6 +9,7 @@ const dwell = 10;
 let paused = false;
 const gallery = $('#projects');
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+const useNavigator = document.documentElement.dataset.navigator === '1';
 const clamp = value => Math.max(0, Math.min(last, value));
 
 let active = 0;
@@ -20,7 +21,8 @@ let windDirection = -1, breeze = -1, drift = 0;
 function showStill(index) {
   const still = $('#still');
   still.classList.toggle('carried', index === 0);
-  still.src = 'assets/stills/' + index + '.webp?v=' + (index === 0 ? 41 : 25);
+  const opening = useNavigator ? 'navigator.webp?v=1' : '0.webp?v=41';
+  still.src = 'assets/stills/' + (index === 0 ? opening : index + '.webp?v=25');
   still.hidden = false;
 }
 
@@ -39,7 +41,7 @@ function select(index) {
 // scrolling and CSS snapping otherwise compete with the morph mid-turn.
 function moveTo(index, instant = false, wrap = false) {
   // Only autoplay uses a virtual stop past the tesseract. It has the
-  // portrait's geometry and scroll offset, and allows one continuous turn.
+  // opening geometry and scroll offset, and allows one continuous turn.
   const next = wrap ? loopEnd : clamp(index);
   if (next !== target && !instant) {
     windDirection = Math.sign(target-next);
@@ -153,6 +155,7 @@ const carving = $('#carving');
 carving.classList.add('loading');
 let pending = false, previous = 0, time = 0;
 let pointerX = 0, pointerY = 0, x = 0, y = 0;
+let tracking = false;
 function requestFrame() {
   if (!pending && !document.hidden && !gallery.open) {
     pending = true;
@@ -217,7 +220,9 @@ function draw(now) {
   const distance = target-progress;
   const remaining = Math.abs(distance);
   const acceleration = 6.8;
-  const cruise = 1.14 + 1.32*Math.max(0, remaining-1);
+  // Leave time for the silhouette to turn and fold into the globe.
+  const opening = useNavigator ? unit((.73-Math.min(progress,loopEnd-progress))/.24) : 0;
+  const cruise = 1.14 - .46*opening + 1.32*Math.max(0, remaining-1);
   speed = Math.min(speed+acceleration*dt, cruise, Math.sqrt(2*acceleration*remaining));
   if (reduced.matches || remaining <= Math.max(.0005,speed*dt)) {
     progress = target;
@@ -237,6 +242,7 @@ function draw(now) {
   if (!reduced.matches) drift += dt*breeze;
   cue.breeze = breeze;
   cue.drift = drift;
+  if (useNavigator) cue.tracking = tracking && !reduced.matches;
   const hovering=Number(overTrunk || focusTrunk);
   const follow=reduced.matches || !inflation ? 1 : 1-Math.exp(-dt*23);
   trunkPoint.x+=(trunkTarget.x-trunkPoint.x)*follow;
@@ -275,7 +281,7 @@ async function mount(canvas, factory) {
       canvas.classList.remove('live');
       layers.delete(canvas);
       if (canvas.id === 'object') {
-        canvas.parentElement.style.removeProperty('--carrying');
+        canvas.parentElement.style.removeProperty(useNavigator ? '--grounded' : '--carrying');
         showStill(active);
       }
     }, { once: true });
@@ -290,9 +296,23 @@ async function mount(canvas, factory) {
 window.addEventListener('resize', resize);
 window.addEventListener('pointermove', event => {
   if (event.pointerType !== 'mouse') return;
+  tracking = true;
   pointerX = 2 * event.clientX / innerWidth - 1;
   pointerY = 2 * event.clientY / innerHeight - 1;
 });
+function releasePointer() {
+  tracking = false;
+  pointerX = pointerY = 0;
+}
+if (useNavigator) {
+  const style = document.createElement('link');
+  style.rel = 'stylesheet';
+  style.href = 'navigator.css?v=1';
+  style.onload = resize;
+  document.head.append(style);
+  document.addEventListener('pointerleave', releasePointer);
+  window.addEventListener('blur', releasePointer);
+}
 document.addEventListener('visibilitychange', requestFrame);
 reduced.addEventListener('change', requestFrame);
 
@@ -420,8 +440,9 @@ window.addEventListener('hashchange', followHash);
 followHash();
 readScroll();
 progress = target;
+if (progress === 0) showStill(0);
 select(Math.round(progress));
 mount($('#landscape'), async canvas => (await import('./landscape.js?v=25')).createLandscape(canvas));
 mount($('#tree'), async canvas => (await import('./tree.js?v=39')).createTree(canvas, degree));
 mount($('#carving'), async canvas => (await import('./carving.js?v=43')).createCarving(canvas, entries));
-mount($('#object'), async canvas => (await import('./sculptures.js?v=41')).createSculpture(canvas, 'assets/sculpture/portrait.jpg'));
+mount($('#object'), async canvas => (await import('./sculptures.js?v=45')).createSculpture(canvas));

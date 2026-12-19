@@ -14,10 +14,12 @@
     const options = new URLSearchParams(location.search);
     document.documentElement.dataset.terrain = options.get('terrain') === 'photo' ? 'photo' : 'blender';
     document.documentElement.dataset.mist = options.get('mist') === 'high' ? 'high' : 'low';
+    if (options.get('navigator') === '1') document.documentElement.dataset.navigator = '1';
     if (options.get('font') === 'original') document.documentElement.dataset.font = 'original';
   </script>
   <link rel="stylesheet" href="styles.css?v=41">
-  <script type="module" src="script.js?v=46"></script>
+  <noscript><style>#still { content: url("assets/stills/0.webp?v=41") }</style></noscript>
+  <script type="module" src="script.js?v=50"></script>
 </head>
 <body>
   <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
@@ -33,7 +35,7 @@
       <canvas id="landscape" aria-hidden="true"></canvas>
       <div class="canopy" aria-hidden="true"><canvas id="tree"></canvas></div>
       <a class="sculpture" id="object-link" href="https://www.linkedin.com/in/isahalim/" aria-label="View Suzan Halim on LinkedIn" target="_blank" rel="noopener">
-        <img id="still" class="carried" alt="" src="assets/stills/0.webp?v=41">
+        <img id="still" class="carried" alt="">
         <canvas id="object" aria-hidden="true"></canvas>
       </a>
       <div class="story" aria-live="polite" aria-atomic="true">

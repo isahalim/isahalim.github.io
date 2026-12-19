@@ -1,0 +1,33 @@
+.sculpture {
+  --shift:clamp(0%, calc(21dvh - 12vw), 4%);
+  --grounded:0;
+  --size:calc(var(--diameter)*(1 + .08*var(--grounded)));
+  --reach:calc(var(--size)*.61*var(--grounded));
+  --offset:calc(.12*var(--size)*var(--grounded));
+  width: var(--size);
+  height: calc(var(--size) + 2*var(--reach));
+  left: calc(var(--center-x) + var(--shift)*var(--grounded));
+  top: calc(var(--center-y) - var(--lift)*var(--diameter)*var(--grounded) + var(--offset));
+  border-radius: calc(50% - 32%*var(--grounded));
+}
+.sculpture::before {
+  opacity:calc(1 - var(--grounded,0));
+  height: calc(.21*var(--size));
+  top: calc(var(--reach) + 1.08*var(--size) - var(--offset));
+}
+.sculpture > :is(canvas, img) {
+  height: calc(2.05*var(--size));
+  top: calc(var(--reach) - .525*var(--size) - var(--offset));
+}
+.sculpture:has(.carried:not([hidden])) { --grounded:1 }
+#object, #still.carried { height:calc(2.45*var(--size)); }
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .sculpture:hover > * { transform: scale(calc(1.035 - .035*var(--grounded,0))) }
+}
+
+@media (max-aspect-ratio: 6/5) {
+  .sculpture { --shift:7% }
+}
+@media (aspect-ratio < 4/5) {
+  .sculpture { --lift:.98; --shift:-12% }
+}
